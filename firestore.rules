@@ -1,0 +1,293 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Hardened Global Primitives
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.size() == 10 && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // Master Gate: Verify parent UserProfile exists and belongs to the requester
+    function hasValidParentProfile(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidSalatStatus(val) {
+      return val is string && val.size() <= 16 && val in ['unmarked', 'prayed', 'qaza_done', 'missed'];
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Aligned verbatim with firebase-blueprint.json)
+    // =========================================================================
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'locale', 'theme', 'arabicFontSize', 'translationFontSize',
+          'readingMode', 'quranScriptStyle', 'mushafLayout', 'mushafPaperTone',
+          'translationEdition', 'showSecondaryEnglish', 'selectedReciterId', 'savedCity',
+          'qazaFajr', 'qazaDhuhr', 'qazaAsr', 'qazaMaghrib', 'qazaIsha', 'qazaWitr',
+          'qazaCompletedTotal', 'qazaBaselineYears', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'locale', 'theme', 'arabicFontSize', 'translationFontSize',
+          'readingMode', 'quranScriptStyle', 'mushafLayout', 'mushafPaperTone',
+          'translationEdition', 'showSecondaryEnglish', 'selectedReciterId', 'savedCity',
+          'qazaFajr', 'qazaDhuhr', 'qazaAsr', 'qazaMaghrib', 'qazaIsha', 'qazaWitr',
+          'qazaCompletedTotal', 'qazaBaselineYears', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId &&
+        data.locale is string && data.locale.size() == 2 && data.locale in ['bn', 'en'] &&
+        data.theme is string && data.theme.size() <= 8 && data.theme in ['light', 'dark'] &&
+        data.arabicFontSize is int && data.arabicFontSize >= 24 && data.arabicFontSize <= 46 &&
+        data.translationFontSize is int && data.translationFontSize >= 14 && data.translationFontSize <= 22 &&
+        data.readingMode is string && data.readingMode.size() <= 24 && data.readingMode in ['arabic_translation', 'arabic_only', 'translation_focus'] &&
+        data.quranScriptStyle is string && data.quranScriptStyle.size() <= 24 && data.quranScriptStyle in ['uthmani', 'indopak', 'noorani_hafezi'] &&
+        data.mushafLayout is string && data.mushafLayout.size() <= 24 && data.mushafLayout in ['cards', 'mushaf_page', 'noorani_ruled'] &&
+        data.mushafPaperTone is string && data.mushafPaperTone.size() <= 16 && data.mushafPaperTone in ['ivory', 'white', 'sepia', 'dark'] &&
+        data.translationEdition is string && data.translationEdition.size() <= 16 && data.translationEdition in ['bn.bengali', 'bn.hoque', 'en.sahih'] &&
+        data.showSecondaryEnglish is bool &&
+        data.selectedReciterId is string && data.selectedReciterId.size() >= 1 && data.selectedReciterId.size() <= 64 &&
+        data.savedCity is string && data.savedCity.size() <= 80 &&
+        data.qazaFajr is int && data.qazaFajr >= 0 && data.qazaFajr <= 50000 &&
+        data.qazaDhuhr is int && data.qazaDhuhr >= 0 && data.qazaDhuhr <= 50000 &&
+        data.qazaAsr is int && data.qazaAsr >= 0 && data.qazaAsr <= 50000 &&
+        data.qazaMaghrib is int && data.qazaMaghrib >= 0 && data.qazaMaghrib <= 50000 &&
+        data.qazaIsha is int && data.qazaIsha >= 0 && data.qazaIsha <= 50000 &&
+        data.qazaWitr is int && data.qazaWitr >= 0 && data.qazaWitr <= 50000 &&
+        data.qazaCompletedTotal is int && data.qazaCompletedTotal >= 0 && data.qazaCompletedTotal <= 300000 &&
+        data.qazaBaselineYears is number && data.qazaBaselineYears >= 0 && data.qazaBaselineYears <= 100 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDailyIbadahLog(data, userId, dateKey) {
+      return data.keys().hasAll([
+          'ownerId', 'dateKey', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'witr',
+          'tahajjud', 'duha', 'quranRead', 'hadithRead', 'zikrDone', 'sadaqahDone',
+          'fastingDone', 'tasbihCount', 'completedHabits', 'completedSurahs', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'dateKey', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'witr',
+          'tahajjud', 'duha', 'quranRead', 'hadithRead', 'zikrDone', 'sadaqahDone',
+          'fastingDone', 'tasbihCount', 'completedHabits', 'completedSurahs', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId &&
+        isValidDateKey(data.dateKey) && data.dateKey == dateKey &&
+        isValidSalatStatus(data.fajr) &&
+        isValidSalatStatus(data.dhuhr) &&
+        isValidSalatStatus(data.asr) &&
+        isValidSalatStatus(data.maghrib) &&
+        isValidSalatStatus(data.isha) &&
+        isValidSalatStatus(data.witr) &&
+        data.tahajjud is bool &&
+        data.duha is bool &&
+        data.quranRead is bool &&
+        data.hadithRead is bool &&
+        data.zikrDone is bool &&
+        data.sadaqahDone is bool &&
+        data.fastingDone is bool &&
+        data.tasbihCount is int && data.tasbihCount >= 0 && data.tasbihCount <= 100000 &&
+        data.completedHabits is list && data.completedHabits.size() <= 40 &&
+        (data.completedHabits.size() == 0 || (data.completedHabits[0] is string && data.completedHabits[0].size() <= 64)) &&
+        data.completedSurahs is list && data.completedSurahs.size() <= 30 &&
+        (data.completedSurahs.size() == 0 || (data.completedSurahs[0] is string && data.completedSurahs[0].size() <= 64)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuranBookmark(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'surahNumber', 'ayahNumber', 'page',
+          'surahNameBn', 'surahNameEn', 'reference', 'note', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'surahNumber', 'ayahNumber', 'page',
+          'surahNameBn', 'surahNameEn', 'reference', 'note', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId &&
+        data.surahNumber is int && data.surahNumber >= 1 && data.surahNumber <= 114 &&
+        data.ayahNumber is int && data.ayahNumber >= 1 && data.ayahNumber <= 286 &&
+        data.page is int && data.page >= 1 && data.page <= 604 &&
+        data.surahNameBn is string && data.surahNameBn.size() <= 80 &&
+        data.surahNameEn is string && data.surahNameEn.size() <= 80 &&
+        data.reference is string && data.reference.size() >= 1 && data.reference.size() <= 120 &&
+        data.note is string && data.note.size() <= 600 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReadingProgress(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'surahNumber', 'ayahNumber', 'page', 'juz',
+          'surahNameBn', 'surahNameEn', 'recentSurahs', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'surahNumber', 'ayahNumber', 'page', 'juz',
+          'surahNameBn', 'surahNameEn', 'recentSurahs', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId &&
+        data.surahNumber is int && data.surahNumber >= 1 && data.surahNumber <= 114 &&
+        data.ayahNumber is int && data.ayahNumber >= 1 && data.ayahNumber <= 286 &&
+        data.page is int && data.page >= 1 && data.page <= 604 &&
+        data.juz is int && data.juz >= 1 && data.juz <= 30 &&
+        data.surahNameBn is string && data.surahNameBn.size() <= 80 &&
+        data.surahNameEn is string && data.surahNameEn.size() <= 80 &&
+        data.recentSurahs is list && data.recentSurahs.size() <= 8 &&
+        (data.recentSurahs.size() == 0 || (data.recentSurahs[0] is int && data.recentSurahs[0] >= 1 && data.recentSurahs[0] <= 114)) &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Match Blocks (100% Owner-Scoped, Denial-of-Wallet Ordered)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      match /settings/{settingId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(settingId) && hasValidParentProfile(userId);
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(settingId) &&
+          settingId == 'main' &&
+          isValidUserPreferences(incoming(), userId) &&
+          incoming().updatedAt == request.time &&
+          hasValidParentProfile(userId);
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(settingId) &&
+          settingId == 'main' &&
+          isValidUserPreferences(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'locale', 'theme', 'arabicFontSize', 'translationFontSize',
+            'readingMode', 'quranScriptStyle', 'mushafLayout', 'mushafPaperTone',
+            'translationEdition', 'showSecondaryEnglish', 'selectedReciterId', 'savedCity',
+            'qazaFajr', 'qazaDhuhr', 'qazaAsr', 'qazaMaghrib', 'qazaIsha', 'qazaWitr',
+            'qazaCompletedTotal', 'qazaBaselineYears', 'updatedAt'
+          ]) &&
+          hasValidParentProfile(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(settingId) && hasValidParentProfile(userId);
+      }
+
+      match /dailyLogs/{dateKey} {
+        allow get: if isVerifiedOwner(userId) && isValidDateKey(dateKey) && hasValidParentProfile(userId);
+        allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid && hasValidParentProfile(userId);
+        allow create: if isVerifiedOwner(userId) &&
+          isValidDateKey(dateKey) &&
+          isValidDailyIbadahLog(incoming(), userId, dateKey) &&
+          incoming().updatedAt == request.time &&
+          hasValidParentProfile(userId);
+        allow update: if isVerifiedOwner(userId) &&
+          isValidDateKey(dateKey) &&
+          isValidDailyIbadahLog(incoming(), userId, dateKey) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().dateKey == existing().dateKey &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'witr',
+            'tahajjud', 'duha', 'quranRead', 'hadithRead', 'zikrDone', 'sadaqahDone',
+            'fastingDone', 'tasbihCount', 'completedHabits', 'completedSurahs', 'updatedAt'
+          ]) &&
+          hasValidParentProfile(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidDateKey(dateKey) && hasValidParentProfile(userId);
+      }
+
+      match /bookmarks/{bookmarkId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(bookmarkId) && hasValidParentProfile(userId);
+        allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid && hasValidParentProfile(userId);
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(bookmarkId) &&
+          isValidQuranBookmark(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentProfile(userId);
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(bookmarkId) &&
+          isValidQuranBookmark(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'page', 'surahNameBn', 'surahNameEn', 'note', 'updatedAt'
+          ]) &&
+          hasValidParentProfile(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(bookmarkId) && hasValidParentProfile(userId);
+      }
+
+      match /readingProgress/{progressId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(progressId) && hasValidParentProfile(userId);
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(progressId) &&
+          progressId == 'latest' &&
+          isValidReadingProgress(incoming(), userId) &&
+          incoming().updatedAt == request.time &&
+          hasValidParentProfile(userId);
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(progressId) &&
+          progressId == 'latest' &&
+          isValidReadingProgress(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'surahNumber', 'ayahNumber', 'page', 'juz',
+            'surahNameBn', 'surahNameEn', 'recentSurahs', 'updatedAt'
+          ]) &&
+          hasValidParentProfile(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(progressId) && hasValidParentProfile(userId);
+      }
+    }
+  }
+}

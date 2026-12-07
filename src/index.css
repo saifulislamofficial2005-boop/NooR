@@ -1,0 +1,204 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   NOOR Design System Tokens (Light Default + Contrast-Tested Dark Theme)
+   Palette grounded in NOOR Brand Specification:
+   Primary #145A46 | Dark #0B3D32 | Soft #EAF3EE | Ivory #FAF8F2 | Gold #C49A45
+   ========================================================================== */
+
+:root {
+  --brand-primary: #145A46;
+  --brand-primary-hover: #0E4737;
+  --brand-dark: #0B3D32;
+  --brand-soft: #EAF3EE;
+  --brand-soft-strong: #D7E9DF;
+
+  --bg-canvas: #FAF8F2;
+  --bg-surface: #FFFFFF;
+  --bg-surface-muted: #F3F2EC;
+
+  --text-main: #17231F;
+  --text-secondary: #5A6862;
+  --text-muted: #68756F;
+  --text-on-primary: #FFFFFF;
+
+  --border-subtle: #E2E8E3;
+  --border-strong: #CBD6CE;
+
+  --accent-gold: #C49A45;
+  --accent-gold-soft: #F7F0DF;
+
+  --status-error: #B42318;
+  --status-error-soft: #FEF3F2;
+  --status-success: #16804A;
+  --status-success-soft: #ECFDF3;
+  --status-warning: #A16207;
+  --status-warning-soft: #FEFCE8;
+
+  --shadow-card: 0 1px 2px rgba(11, 61, 50, 0.04), 0 4px 16px rgba(11, 61, 50, 0.04);
+  --shadow-floating: 0 10px 30px rgba(11, 61, 50, 0.12);
+
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+
+  color-scheme: light;
+}
+
+.dark {
+  --brand-primary: #2B8A6B;
+  --brand-primary-hover: #34A17D;
+  --brand-dark: #0B3D32;
+  --brand-soft: #132A23;
+  --brand-soft-strong: #1B3B31;
+
+  --bg-canvas: #0B1512;
+  --bg-surface: #12201C;
+  --bg-surface-muted: #172924;
+
+  --text-main: #ECF3F0;
+  --text-secondary: #B4C6BF;
+  --text-muted: #8FA49C;
+  --text-on-primary: #FFFFFF;
+
+  --border-subtle: #1F352E;
+  --border-strong: #2C4A40;
+
+  --accent-gold: #D4AE5E;
+  --accent-gold-soft: #2A2416;
+
+  --status-error: #F97066;
+  --status-error-soft: #2C1615;
+  --status-success: #4ADE80;
+  --status-success-soft: #112A1D;
+  --status-warning: #FACC15;
+  --status-warning-soft: #2A2310;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 4px 16px rgba(0, 0, 0, 0.22);
+  --shadow-floating: 0 14px 36px rgba(0, 0, 0, 0.45);
+
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    font-family: "Noto Sans Bengali", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html[lang="en"] {
+    font-family: "Plus Jakarta Sans", "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-main);
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  .dark body,
+  .dark p,
+  .dark li {
+    letter-spacing: 0.005em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: "Plus Jakarta Sans", "Noto Sans Bengali", system-ui, sans-serif;
+}
+
+.font-bengali {
+  font-family: "Noto Sans Bengali", system-ui, sans-serif;
+}
+
+.font-arabic-quran {
+  font-family: "Amiri Quran", "Amiri", "Scheherazade New", serif;
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 2.25;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+}
+
+.font-arabic-indopak {
+  font-family: "Scheherazade New", "Amiri", serif;
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 2.2;
+  font-weight: 400;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+}
+
+.font-arabic-noorani {
+  font-family: "Scheherazade New", "Amiri", serif;
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 2.35;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+}
+
+.font-arabic-amiri {
+  font-family: "Amiri", "Amiri Quran", serif;
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 2.25;
+  font-weight: 400;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+}
+
+.font-arabic-noto-naskh {
+  font-family: "Noto Naskh Arabic", "Amiri", serif;
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 2.2;
+  font-weight: 500;
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+}
+
+html[lang="ar"],
+html[lang="ur"] {
+  font-family: "Noto Naskh Arabic", "Amiri", "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+/* Authentic 15-line Noorani Hafezi horizontal ruled paper lines */
+.noorani-ruled-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(2.35em - 1px),
+    var(--noorani-rule-color, rgba(23, 35, 31, 0.22)) calc(2.35em - 1px),
+    var(--noorani-rule-color, rgba(23, 35, 31, 0.22)) 2.35em
+  );
+  background-position: 0 0.28em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

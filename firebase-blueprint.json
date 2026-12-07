@@ -1,0 +1,384 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile root document for NOOR Cloud Sync (owner-only PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "UserPreferencesDoc": {
+      "title": "UserPreferencesDoc",
+      "description": "Owner-only synced reading preferences, Mushaf script settings, and lifetime Qaza prayer ledger.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "locale": {
+          "type": "string",
+          "enum": ["bn", "en"]
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"]
+        },
+        "arabicFontSize": {
+          "type": "integer"
+        },
+        "translationFontSize": {
+          "type": "integer"
+        },
+        "readingMode": {
+          "type": "string",
+          "enum": ["arabic_translation", "arabic_only", "translation_focus"]
+        },
+        "quranScriptStyle": {
+          "type": "string",
+          "enum": ["uthmani", "indopak", "noorani_hafezi"]
+        },
+        "mushafLayout": {
+          "type": "string",
+          "enum": ["cards", "mushaf_page", "noorani_ruled"]
+        },
+        "mushafPaperTone": {
+          "type": "string",
+          "enum": ["ivory", "white", "sepia", "dark"]
+        },
+        "translationEdition": {
+          "type": "string",
+          "enum": ["bn.bengali", "bn.hoque", "en.sahih"]
+        },
+        "showSecondaryEnglish": {
+          "type": "boolean"
+        },
+        "selectedReciterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "savedCity": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "qazaFajr": {
+          "type": "integer"
+        },
+        "qazaDhuhr": {
+          "type": "integer"
+        },
+        "qazaAsr": {
+          "type": "integer"
+        },
+        "qazaMaghrib": {
+          "type": "integer"
+        },
+        "qazaIsha": {
+          "type": "integer"
+        },
+        "qazaWitr": {
+          "type": "integer"
+        },
+        "qazaCompletedTotal": {
+          "type": "integer"
+        },
+        "qazaBaselineYears": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "locale",
+        "theme",
+        "arabicFontSize",
+        "translationFontSize",
+        "readingMode",
+        "quranScriptStyle",
+        "mushafLayout",
+        "mushafPaperTone",
+        "translationEdition",
+        "showSecondaryEnglish",
+        "selectedReciterId",
+        "savedCity",
+        "qazaFajr",
+        "qazaDhuhr",
+        "qazaAsr",
+        "qazaMaghrib",
+        "qazaIsha",
+        "qazaWitr",
+        "qazaCompletedTotal",
+        "qazaBaselineYears",
+        "updatedAt"
+      ]
+    },
+    "DailyIbadahLog": {
+      "title": "DailyIbadahLog",
+      "description": "Single-day private worship ledger covering 5-waqt Salat, Witr, Nafl, Quran, Hadith, Zikr, Sadaqah, Fasting, and Tasbih.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "fajr": {
+          "type": "string",
+          "enum": ["unmarked", "prayed", "qaza_done", "missed"]
+        },
+        "dhuhr": {
+          "type": "string",
+          "enum": ["unmarked", "prayed", "qaza_done", "missed"]
+        },
+        "asr": {
+          "type": "string",
+          "enum": ["unmarked", "prayed", "qaza_done", "missed"]
+        },
+        "maghrib": {
+          "type": "string",
+          "enum": ["unmarked", "prayed", "qaza_done", "missed"]
+        },
+        "isha": {
+          "type": "string",
+          "enum": ["unmarked", "prayed", "qaza_done", "missed"]
+        },
+        "witr": {
+          "type": "string",
+          "enum": ["unmarked", "prayed", "qaza_done", "missed"]
+        },
+        "tahajjud": {
+          "type": "boolean"
+        },
+        "duha": {
+          "type": "boolean"
+        },
+        "quranRead": {
+          "type": "boolean"
+        },
+        "hadithRead": {
+          "type": "boolean"
+        },
+        "zikrDone": {
+          "type": "boolean"
+        },
+        "sadaqahDone": {
+          "type": "boolean"
+        },
+        "fastingDone": {
+          "type": "boolean"
+        },
+        "tasbihCount": {
+          "type": "integer"
+        },
+        "completedHabits": {
+          "type": "array"
+        },
+        "completedSurahs": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "dateKey",
+        "fajr",
+        "dhuhr",
+        "asr",
+        "maghrib",
+        "isha",
+        "witr",
+        "tahajjud",
+        "duha",
+        "quranRead",
+        "hadithRead",
+        "zikrDone",
+        "sadaqahDone",
+        "fastingDone",
+        "tasbihCount",
+        "completedHabits",
+        "completedSurahs",
+        "updatedAt"
+      ]
+    },
+    "QuranBookmarkDoc": {
+      "title": "QuranBookmarkDoc",
+      "description": "Private Quran ayah bookmark and personal reflection note synced per user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "surahNumber": {
+          "type": "integer"
+        },
+        "ayahNumber": {
+          "type": "integer"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "surahNameBn": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "surahNameEn": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "surahNumber",
+        "ayahNumber",
+        "page",
+        "surahNameBn",
+        "surahNameEn",
+        "reference",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReadingProgressDoc": {
+      "title": "ReadingProgressDoc",
+      "description": "Private last-read Surah/Ayah/Mushaf Page and recent Surah history.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "surahNumber": {
+          "type": "integer"
+        },
+        "ayahNumber": {
+          "type": "integer"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "juz": {
+          "type": "integer"
+        },
+        "surahNameBn": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "surahNameEn": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "recentSurahs": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "surahNumber",
+        "ayahNumber",
+        "page",
+        "juz",
+        "surahNameBn",
+        "surahNameEn",
+        "recentSurahs",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document containing verified Google account metadata."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserPreferencesDoc" },
+      "description": "Owner-only reader preferences and lifetime Qaza prayer ledger."
+    },
+    "/users/{userId}/dailyLogs/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyIbadahLog" },
+      "description": "Owner-only per-day Salat, Quran, Hadith, Zikr, Sadaqah, Fasting, and Tasbih log."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/QuranBookmarkDoc" },
+      "description": "Owner-only Quran ayah bookmarks and private reflection notes."
+    },
+    "/users/{userId}/readingProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/ReadingProgressDoc" },
+      "description": "Owner-only last-read Mushaf position and recent Surahs."
+    }
+  }
+}

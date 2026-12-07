@@ -1,0 +1,6 @@
+{
+  "name": "NOOR — The Islamic Companion",
+  "description": "Guest-first Quran & Islamic Lifestyle Companion for daily reading, verified recitation, self-learning reference, personal amal tracking, and everyday Islamic tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
