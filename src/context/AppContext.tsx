@@ -51,6 +51,29 @@ import {
   type SalatWaqt,
   type ThemeMode,
 } from '../shared/validation';
+import {
+  computeDailyPrayerTimes,
+  matchCityPreset,
+} from '../shared/prayerTimes';
+import { resolveThemeTokens } from '../shared/themeBuilder';
+import type { QazaCalculationResult } from '../shared/qazaCalculator';
+import {
+  evaluateDueReminders,
+  playReminderSound,
+  showBrowserReminderNotification,
+  speakReminderAnnouncement,
+  type ReminderSettings,
+  type TriggeredReminder,
+} from '../shared/reminderEngine';
+
+export interface ActiveLocationCoords {
+  lat: number;
+  lng: number;
+  utcOffsetHours: number;
+  labelBn: string;
+  labelEn: string;
+  isGps: boolean;
+}
 
 export type PrimaryTab = 'home' | 'quran' | 'audio' | 'amal' | 'more';
 
@@ -130,6 +153,12 @@ interface AppContextValue {
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
   updatePreferences: (patch: Partial<GuestPreferences>) => void;
+  updateReminders: (patch: Partial<ReminderSettings>) => void;
+  activeCoords: ActiveLocationCoords;
+  detectCurrentLocation: () => Promise<boolean>;
+  activeReminder: TriggeredReminder | null;
+  dismissActiveReminder: () => void;
+  triggerTestReminder: () => void;
   setLastRead: (pos: Omit<LastReadPosition, 'updatedAt'>) => void;
   upsertBookmark: (bm: {
     surahNumber: number;
@@ -152,6 +181,15 @@ interface AppContextValue {
     months: number,
     days: number,
     includeWitr: boolean
+  ) => void;
+  applyDetailedQazaCalculation: (
+    result: QazaCalculationResult,
+    meta: {
+      birthYear?: number;
+      balighAge?: number;
+      exemptDaysPerMonth?: number;
+      dailyQazaTarget?: number;
+    }
   ) => void;
   repayQazaPrayer: (waqt: SalatWaqt, count?: number) => void;
   // Custom Amal Habits
@@ -327,6 +365,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const dirtyDatesRef = useRef<Set<string>>(new Set());
   const syncTimerRef = useRef<number | null>(null);
 
+  const [activeReminder, setActiveReminder] = useState<TriggeredReminder | null>(null);
+  const firedRemindersRef = useRef<Set<string>>(new Set());
+
+  const activeCoords = useMemo<ActiveLocationCoords>(() => {
+    const p = state.preferences;
+    if (
+      typeof p.savedLat === 'number' &&
+      typeof p.savedLng === 'number' &&
+      Number.isFinite(p.savedLat) &&
+      Number.isFinite(p.savedLng)
+    ) {
+      const tz =
+        typeof p.savedUtcOffset === 'number' && Number.isFinite(p.savedUtcOffset)
+          ? p.savedUtcOffset
+          : -new Date().getTimezoneOffset() / 60;
+      const cityLabel = p.savedCity.trim();
+      return {
+        lat: p.savedLat,
+        lng: p.savedLng,
+        utcOffsetHours: tz,
+        labelBn:
+          cityLabel ||
+          `আপনার বর্তমান অবস্থান (${p.savedLat.toFixed(2)}°, ${p.savedLng.toFixed(2)}°)`,
+        labelEn:
+          cityLabel ||
+          `Current Location (${p.savedLat.toFixed(2)}°, ${p.savedLng.toFixed(2)}°)`,
+        isGps: true,
+      };
+    }
+    const city = matchCityPreset(p.savedCity);
+    return {
+      lat: city.lat,
+      lng: city.lng,
+      utcOffsetHours: city.utcOffsetHours,
+      labelBn: `${city.nameBn}, ${city.countryBn}`,
+      labelEn: `${city.nameEn}, ${city.countryEn}`,
+      isGps: false,
+    };
+  }, [
+    state.preferences.savedLat,
+    state.preferences.savedLng,
+    state.preferences.savedUtcOffset,
+    state.preferences.savedCity,
+  ]);
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       saveGuestStateToStorage(window.localStorage, state);
@@ -342,7 +425,81 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     root.lang = state.preferences.locale;
     root.dir = isRtlLocale(state.preferences.locale) ? 'rtl' : 'ltr';
-  }, [state.preferences.theme, state.preferences.locale]);
+    root.dataset.corners = state.preferences.uiCornerStyle;
+
+    // Apply Theme Builder custom/preset tokens seamlessly for Light & Dark
+    const tokens = resolveThemeTokens(
+      state.preferences.colorPreset,
+      state.preferences.customAccentHex,
+      state.preferences.theme
+    );
+    root.style.setProperty('--brand-primary', tokens.brandPrimary);
+    root.style.setProperty('--brand-primary-hover', tokens.brandPrimaryHover);
+    root.style.setProperty('--brand-dark', tokens.brandDark);
+    root.style.setProperty('--brand-soft', tokens.brandSoft);
+    root.style.setProperty('--brand-soft-strong', tokens.brandSoftStrong);
+    root.style.setProperty('--hero-from', tokens.heroFrom);
+    root.style.setProperty('--hero-via', tokens.heroVia);
+    root.style.setProperty('--hero-to', tokens.heroTo);
+    root.style.setProperty('--accent-gold', tokens.accentGold);
+    root.style.setProperty('--accent-gold-soft', tokens.accentGoldSoft);
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', tokens.heroFrom);
+    }
+  }, [
+    state.preferences.theme,
+    state.preferences.locale,
+    state.preferences.colorPreset,
+    state.preferences.customAccentHex,
+    state.preferences.uiCornerStyle,
+  ]);
+
+  // Background Prayer, Adhan, Quran & Dua Reminder Monitor (checks every 15s)
+  useEffect(() => {
+    if (!state.preferences.reminders.enabled) return;
+
+    const checkNow = () => {
+      const now = new Date();
+      const prefs = stateRef.current.preferences;
+      const schedule = computeDailyPrayerTimes({
+        date: now,
+        lat: activeCoords.lat,
+        lng: activeCoords.lng,
+        utcOffsetHours: activeCoords.utcOffsetHours,
+        method: prefs.prayerMethod,
+        madhhab: prefs.asrMadhhab,
+      });
+      const due = evaluateDueReminders(
+        now,
+        schedule,
+        prefs.reminders,
+        firedRemindersRef.current
+      );
+      if (due.length === 0) return;
+
+      const nextAlert = due[0];
+      firedRemindersRef.current.add(nextAlert.key);
+      setActiveReminder(nextAlert);
+      playReminderSound(prefs.reminders.soundMode);
+      if (prefs.reminders.voiceAnnouncement) {
+        speakReminderAnnouncement(nextAlert, prefs.locale);
+      }
+      if (prefs.reminders.browserNotifications) {
+        showBrowserReminderNotification(nextAlert, prefs.locale);
+      }
+    };
+
+    checkNow();
+    const id = window.setInterval(checkNow, 15000);
+    return () => window.clearInterval(id);
+  }, [
+    state.preferences.reminders.enabled,
+    activeCoords.lat,
+    activeCoords.lng,
+    activeCoords.utcOffsetHours,
+  ]);
 
   useEffect(() => {
     const onHash = () => setRoute(parseHashToRoute(window.location.hash));
@@ -569,6 +726,109 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [scheduleCloudFlush]
   );
+
+  const updateReminders = useCallback(
+    (patch: Partial<ReminderSettings>) => {
+      setState((prev) => ({
+        ...prev,
+        updatedAt: new Date().toISOString(),
+        preferences: {
+          ...prev.preferences,
+          reminders: {
+            ...prev.preferences.reminders,
+            ...patch,
+            prayers: patch.prayers
+              ? { ...prev.preferences.reminders.prayers, ...patch.prayers }
+              : prev.preferences.reminders.prayers,
+          },
+        },
+      }));
+      dirtyPrefsRef.current = true;
+      scheduleCloudFlush();
+    },
+    [scheduleCloudFlush]
+  );
+
+  const detectCurrentLocation = useCallback(async (): Promise<boolean> => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      pushToast(
+        stateRef.current.preferences.locale === 'bn'
+          ? 'এই ব্রাউজারে GPS লোকেশন পাওয়া যায়নি। তালিকা থেকে আপনার শহর বেছে নিন।'
+          : 'GPS location is unavailable here. Please select your city from the list.',
+        'error'
+      );
+      return false;
+    }
+
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const tzHours = -new Date().getTimezoneOffset() / 60;
+          const lat = Math.round(pos.coords.latitude * 10000) / 10000;
+          const lng = Math.round(pos.coords.longitude * 10000) / 10000;
+          updatePreferences({
+            savedLat: lat,
+            savedLng: lng,
+            savedUtcOffset: tzHours,
+            savedCity: `GPS (${lat.toFixed(2)}°, ${lng.toFixed(2)}°)`,
+          });
+          pushToast(
+            stateRef.current.preferences.locale === 'bn'
+              ? 'আপনার বর্তমান অবস্থান ও লোকাল টাইমের সাথে নামাজের সময় ও রিমাইন্ডার কানেক্ট হয়েছে।'
+              : 'Prayer times and reminders are now connected to your current local position.',
+            'success'
+          );
+          resolve(true);
+        },
+        () => {
+          pushToast(
+            stateRef.current.preferences.locale === 'bn'
+              ? 'লোকেশন অনুমতি দেওয়া হয়নি। নিচের তালিকা থেকে আপনার শহর সিলেক্ট করুন।'
+              : 'Location permission declined. Please select your city below.',
+            'info'
+          );
+          resolve(false);
+        },
+        { enableHighAccuracy: false, timeout: 10000 }
+      );
+    });
+  }, [pushToast, updatePreferences]);
+
+  const dismissActiveReminder = useCallback(() => {
+    setActiveReminder(null);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  const triggerTestReminder = useCallback(() => {
+    const prefs = stateRef.current.preferences;
+    const sample: TriggeredReminder = {
+      key: `test-${Date.now()}`,
+      kind: 'prayer',
+      waqt: 'dhuhr',
+      titleBn: 'আযান ও নামাজের রিমাইন্ডার টেস্ট — যোহরের সময় হয়েছে',
+      titleEn: 'Adhan & Prayer Reminder Test — Time for Dhuhr',
+      bodyBn: 'আল্লাহু আকবার — আপনার লোকাল সময় অনুযায়ী রিমাইন্ডার সঠিকভাবে কাজ করছে।',
+      bodyEn: 'Allahu Akbar — Your local prayer & Adhan reminder is working smoothly.',
+      voiceTextBn: 'আল্লাহু আকবার। যোহরের নামাজের সময় হয়েছে।',
+      voiceTextEn: 'Allahu Akbar. It is time for Dhuhr prayer.',
+      voiceTextAr: 'الله أكبر، حان الآن وقت صلاة الظهر',
+      actionRoute: 'prayer',
+    };
+    setActiveReminder(sample);
+    playReminderSound(prefs.reminders.soundMode === 'silent' ? 'adhan_chime' : prefs.reminders.soundMode);
+    if (prefs.reminders.voiceAnnouncement) {
+      speakReminderAnnouncement(sample, prefs.locale);
+    }
+    if (prefs.reminders.browserNotifications) {
+      showBrowserReminderNotification(sample, prefs.locale);
+    }
+  }, []);
 
   const setLocale = useCallback(
     (locale: Locale) => updatePreferences({ locale }),
@@ -901,6 +1161,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         updatedAt: new Date().toISOString(),
         qazaLedger: {
+          ...prev.qazaLedger,
           fajr: Math.min(50000, totalDays),
           dhuhr: Math.min(50000, totalDays),
           asr: Math.min(50000, totalDays),
@@ -909,6 +1170,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           witr: includeWitr ? Math.min(50000, totalDays) : 0,
           completedTotal: prev.qazaLedger.completedTotal,
           baselineYears,
+        },
+      }));
+      dirtyPrefsRef.current = true;
+      scheduleCloudFlush();
+    },
+    [scheduleCloudFlush]
+  );
+
+  const applyDetailedQazaCalculation = useCallback(
+    (
+      result: QazaCalculationResult,
+      meta: {
+        birthYear?: number;
+        balighAge?: number;
+        exemptDaysPerMonth?: number;
+        dailyQazaTarget?: number;
+      }
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        updatedAt: new Date().toISOString(),
+        qazaLedger: {
+          ...prev.qazaLedger,
+          fajr: result.remainingPerWaqt.fajr,
+          dhuhr: result.remainingPerWaqt.dhuhr,
+          asr: result.remainingPerWaqt.asr,
+          maghrib: result.remainingPerWaqt.maghrib,
+          isha: result.remainingPerWaqt.isha,
+          witr: result.remainingPerWaqt.witr,
+          baselineYears: result.baselineYears,
+          obligationStartDate: result.obligationStartDate,
+          ...(meta.birthYear !== undefined ? { birthYear: meta.birthYear } : {}),
+          ...(meta.balighAge !== undefined ? { balighAge: meta.balighAge } : {}),
+          ...(meta.exemptDaysPerMonth !== undefined
+            ? { exemptDaysPerMonth: meta.exemptDaysPerMonth }
+            : {}),
+          ...(meta.dailyQazaTarget !== undefined ? { dailyQazaTarget: meta.dailyQazaTarget } : {}),
         },
       }));
       dirtyPrefsRef.current = true;
@@ -1075,6 +1373,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setTheme,
       toggleTheme,
       updatePreferences,
+      updateReminders,
+      activeCoords,
+      detectCurrentLocation,
+      activeReminder,
+      dismissActiveReminder,
+      triggerTestReminder,
       setLastRead,
       upsertBookmark,
       removeBookmark,
@@ -1085,6 +1389,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resetTasbih,
       updateQazaLedger,
       applyLifetimeQazaEstimate,
+      applyDetailedQazaCalculation,
       repayQazaPrayer,
       toggleHabitToday,
       addCustomHabit,
@@ -1118,6 +1423,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setTheme,
       toggleTheme,
       updatePreferences,
+      updateReminders,
+      activeCoords,
+      detectCurrentLocation,
+      activeReminder,
+      dismissActiveReminder,
+      triggerTestReminder,
       setLastRead,
       upsertBookmark,
       removeBookmark,
@@ -1128,6 +1439,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resetTasbih,
       updateQazaLedger,
       applyLifetimeQazaEstimate,
+      applyDetailedQazaCalculation,
       repayQazaPrayer,
       toggleHabitToday,
       addCustomHabit,

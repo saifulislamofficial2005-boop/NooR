@@ -9,11 +9,12 @@ import {
   Compass,
   Flame,
   GraduationCap,
-  Headphones,
   HeartHandshake,
+  ListChecks,
   MapPin,
   MoonStar,
   Play,
+  RefreshCw,
   Sparkles,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -24,11 +25,10 @@ import {
   formatCountdown,
   formatPrayerHour,
   getNextPrayerCountdown,
-  matchCityPreset,
   toBengaliDigits,
   type WaqtKey,
 } from '../shared/prayerTimes';
-import { getDailyFeaturedHadith } from '../shared/hadithData';
+import { getDailyFeaturedHadith, VERIFIED_HADITHS } from '../shared/hadithData';
 import { getDailyFeaturedDua } from '../shared/duaData';
 import {
   computeQuranAndIbadahStreaks,
@@ -45,6 +45,7 @@ export function HomeView() {
     t,
     locale,
     state,
+    activeCoords,
     navigate,
     openSurah,
     openQuranTab,
@@ -57,28 +58,24 @@ export function HomeView() {
 
   const [now, setNow] = useState<Date>(() => new Date());
   const [dailyCardTab, setDailyCardTab] = useState<'hadith' | 'dua'>('hadith');
+  const [hadithShift, setHadithShift] = useState(0);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
-  const activeCity = useMemo(
-    () => matchCityPreset(state.preferences.savedCity),
-    [state.preferences.savedCity]
-  );
-
   const prayerTimes = useMemo(
     () =>
       computeDailyPrayerTimes({
         date: now,
-        lat: activeCity.lat,
-        lng: activeCity.lng,
-        utcOffsetHours: activeCity.utcOffsetHours,
-        method: 'karachi',
-        madhhab: 'hanafi',
+        lat: activeCoords.lat,
+        lng: activeCoords.lng,
+        utcOffsetHours: activeCoords.utcOffsetHours,
+        method: state.preferences.prayerMethod,
+        madhhab: state.preferences.asrMadhhab,
       }),
-    [now, activeCity]
+    [now, activeCoords, state.preferences.prayerMethod, state.preferences.asrMadhhab]
   );
 
   const nextPrayer = useMemo(
@@ -99,7 +96,11 @@ export function HomeView() {
     [state.dailyIbadah, state.qazaLedger, today]
   );
 
-  const dailyHadith = useMemo(() => getDailyFeaturedHadith(now), [now]);
+  const dailyHadith = useMemo(() => {
+    const base = getDailyFeaturedHadith(now);
+    const idx = VERIFIED_HADITHS.findIndex((h) => h.id === base.id);
+    return VERIFIED_HADITHS[(Math.max(0, idx) + hadithShift) % VERIFIED_HADITHS.length];
+  }, [now, hadithShift]);
   const dailyDua = useMemo(() => getDailyFeaturedDua(now), [now]);
 
   const formattedDate = useMemo(
@@ -212,7 +213,7 @@ export function HomeView() {
   return (
     <div className="space-y-6">
       {/* 1. DOMINANT APP SANCTUARY CARD: Live Next Prayer Countdown + 5-Waqt Interactive Timeline */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B3D32] via-[#104E3E] to-[#0A342B] p-5 text-[#FAF8F2] shadow-sm sm:p-6">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[var(--hero-from)] via-[var(--hero-via)] to-[var(--hero-to)] p-5 text-[#FAF8F2] shadow-sm sm:p-6">
         {/* Subtle Architectural Geometric Pattern Accent */}
         <svg
           aria-hidden="true"
@@ -239,9 +240,7 @@ export function HomeView() {
             >
               <MapPin className="h-3.5 w-3.5 text-[#D8C289]" aria-hidden="true" />
               <span>
-                {locale === 'bn'
-                  ? `${activeCity.nameBn}, ${activeCity.countryBn}`
-                  : `${activeCity.nameEn}, ${activeCity.countryEn}`}
+                {locale === 'bn' ? activeCoords.labelBn : activeCoords.labelEn}
               </span>
             </button>
 
@@ -432,6 +431,11 @@ export function HomeView() {
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
           {[
             {
+              label: locale === 'bn' ? 'নামাজ ও সাহু সিজদা' : 'Salah & Sahu Guide',
+              icon: ListChecks,
+              onClick: () => navigate({ tab: 'more', sub: 'namaz-guide' }),
+            },
+            {
               label: locale === 'bn' ? 'ডিজিটাল তাসবীহ' : 'Digital Tasbih',
               icon: Sparkles,
               onClick: () => navigate({ tab: 'more', sub: 'tasbih' }),
@@ -455,11 +459,6 @@ export function HomeView() {
               label: locale === 'bn' ? 'কাছাকাছি মসজিদ' : 'Nearby Mosques',
               icon: MapPin,
               onClick: () => navigate({ tab: 'more', sub: 'mosques' }),
-            },
-            {
-              label: locale === 'bn' ? 'অডিও তিলাওয়াত' : 'Audio Qaris',
-              icon: Headphones,
-              onClick: () => navigate({ tab: 'audio' }),
             },
           ].map((item) => {
             const Icon = item.icon;
@@ -676,7 +675,19 @@ export function HomeView() {
             )}
           </div>
 
-          <div className="mt-4 flex items-center justify-end border-t border-[var(--border-subtle)] pt-3.5">
+          <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3.5">
+            {dailyCardTab === 'hadith' ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setHadithShift((prev) => prev + 1)}
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{locale === 'bn' ? 'পরের হাদিস' : 'Next Hadith'}</span>
+              </Button>
+            ) : (
+              <span />
+            )}
             <Button
               variant="ghost"
               size="sm"
@@ -690,11 +701,11 @@ export function HomeView() {
               <span>
                 {dailyCardTab === 'hadith'
                   ? locale === 'bn'
-                    ? 'সব হাদিস পড়ুন'
+                    ? 'সিহাহ সিত্তাহ হাদিস'
                     : 'All Hadiths'
                   : locale === 'bn'
-                  ? 'সব দোয়া ও যিকির'
-                  : 'All Duas & Adhkar'}
+                  ? 'সব দোয়া ও ৬ কালিমা'
+                  : 'All Duas & Kalimas'}
               </span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>

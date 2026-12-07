@@ -13,7 +13,6 @@ import {
   Flame,
   HandHeart,
   Lock,
-  Minus,
   Moon,
   Plus,
   RotateCcw,
@@ -38,6 +37,7 @@ import {
   getRecentDateKeys,
   shiftDateKey,
 } from '../shared/ibadahStats';
+import { QazaCalculatorSection } from '../components/amal/QazaCalculatorSection';
 import { Button, PageHeader, SurfaceCard } from '../components/ui/Primitives';
 
 type AmalSubTab = 'today' | 'qaza' | 'tasbih' | 'history';
@@ -104,26 +104,16 @@ export function AmalView() {
     toggleDailyIbadahFlag,
     incrementTasbih,
     resetTasbih,
-    updateQazaLedger,
-    applyLifetimeQazaEstimate,
-    repayQazaPrayer,
     toggleHabitToday,
     addCustomHabit,
     removeHabit,
     resetTodayHabits,
-    pushToast,
   } = useApp();
 
   const today = getTodayDateKey();
   const [activeTab, setActiveTab] = useState<AmalSubTab>('today');
   const [selectedDate, setSelectedDate] = useState<string>(today);
   const [newHabitText, setNewHabitText] = useState('');
-
-  // Lifetime Qaza Estimator Inputs
-  const [estYears, setEstYears] = useState<string>('1');
-  const [estMonths, setEstMonths] = useState<string>('0');
-  const [estDays, setEstDays] = useState<string>('0');
-  const [estIncludeWitr, setEstIncludeWitr] = useState<boolean>(true);
 
   // Digital Tasbih local cycle counter
   const [selectedPresetIdx, setSelectedPresetIdx] = useState(0);
@@ -149,29 +139,6 @@ export function AmalView() {
     if (!newHabitText.trim()) return;
     addCustomHabit(newHabitText);
     setNewHabitText('');
-  };
-
-  const handleApplyQazaEstimate = (e: React.FormEvent) => {
-    e.preventDefault();
-    const y = Number(estYears) || 0;
-    const m = Number(estMonths) || 0;
-    const d = Number(estDays) || 0;
-    if (y === 0 && m === 0 && d === 0) {
-      pushToast(
-        locale === 'bn'
-          ? 'অন্তত বছর, মাস বা দিনের সংখ্যা লিখুন।'
-          : 'Enter at least years, months, or days.',
-        'error'
-      );
-      return;
-    }
-    applyLifetimeQazaEstimate(y, m, d, estIncludeWitr);
-    pushToast(
-      locale === 'bn'
-        ? 'আপনার জীবনের কাজা নামাজের হিসাব সংরক্ষিত হয়েছে। আল্লাহ আদায়ের তাওফিক দান করুন।'
-        : 'Lifetime Qaza estimate saved. May Allah make repayment easy for you.',
-      'success'
-    );
   };
 
   const activePreset = TASBIH_PRESETS[selectedPresetIdx] ?? TASBIH_PRESETS[0];
@@ -449,11 +416,27 @@ export function AmalView() {
               </button>
             </div>
 
-            {!isSelectedToday && (
-              <Button variant="secondary" size="sm" onClick={() => setSelectedDate(today)}>
-                {locale === 'bn' ? 'আজকে ফিরুন' : 'Back to Today'}
-              </Button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-1.5">
+                <span className="sr-only">
+                  {locale === 'bn' ? 'তারিখ নির্বাচন করুন' : 'Select date'}
+                </span>
+                <input
+                  type="date"
+                  max={today}
+                  value={selectedDate}
+                  onChange={(e) => {
+                    if (e.target.value) setSelectedDate(e.target.value);
+                  }}
+                  className="tabular-nums min-h-[40px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
+                />
+              </label>
+              {!isSelectedToday && (
+                <Button variant="secondary" size="sm" onClick={() => setSelectedDate(today)}>
+                  {locale === 'bn' ? 'আজকে ফিরুন' : 'Back to Today'}
+                </Button>
+              )}
+            </div>
           </SurfaceCard>
 
           {/* 5-Waqt Fard Salat + Witr Interactive Tracker */}
@@ -718,204 +701,15 @@ export function AmalView() {
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 2: LIFETIME QAZA PRAYER CALCULATOR & REPAYMENT TRACKER            */}
+      {/* TAB 2: COMPLETE LIFETIME QAZA CALCULATOR, RECOVERY PLAN & FIQH GUIDE */}
       {/* ===================================================================== */}
       {activeTab === 'qaza' && (
-        <div className="space-y-6">
-          {/* Lifetime Qaza Estimator Card */}
-          <SurfaceCard className="space-y-4">
-            <div>
-              <h2 className="text-base font-semibold text-[var(--text-main)]">
-                {locale === 'bn'
-                  ? 'জীবনের মিস হওয়া (কাজা-ই-উমরি) নামাজ ক্যালকুলেটর'
-                  : 'Lifetime Missed Prayers (Qaza-e-Umri) Calculator'}
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                {locale === 'bn'
-                  ? 'বালেগ হওয়ার পর থেকে আনুমানিক কত বছর, মাস বা দিন নামাজ ছুটে গেছে তা লিখুন। প্রতিদিনের নামাজ ট্র্যাকারে কোনো ওয়াক্ত মিস হলে সেটিও স্বয়ংক্রিয়ভাবে এখানে যোগ হবে।'
-                  : 'Estimate the years, months, or days of missed prayers since puberty. Any prayer marked Missed in the daily tracker also adds here automatically.'}
-              </p>
-            </div>
-
-            <form onSubmit={handleApplyQazaEstimate} className="space-y-4">
-              <div className="grid grid-cols-3 gap-3 max-w-lg">
-                <div>
-                  <label
-                    htmlFor="qaza-years"
-                    className="mb-1 block text-xs font-medium text-[var(--text-main)]"
-                  >
-                    {locale === 'bn' ? 'বছর (Years)' : 'Years'}
-                  </label>
-                  <input
-                    id="qaza-years"
-                    type="number"
-                    min={0}
-                    max={80}
-                    value={estYears}
-                    onChange={(e) => setEstYears(e.target.value)}
-                    className="tabular-nums min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-main)]"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="qaza-months"
-                    className="mb-1 block text-xs font-medium text-[var(--text-main)]"
-                  >
-                    {locale === 'bn' ? 'মাস (Months)' : 'Months'}
-                  </label>
-                  <input
-                    id="qaza-months"
-                    type="number"
-                    min={0}
-                    max={11}
-                    value={estMonths}
-                    onChange={(e) => setEstMonths(e.target.value)}
-                    className="tabular-nums min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-main)]"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="qaza-days"
-                    className="mb-1 block text-xs font-medium text-[var(--text-main)]"
-                  >
-                    {locale === 'bn' ? 'দিন (Days)' : 'Days'}
-                  </label>
-                  <input
-                    id="qaza-days"
-                    type="number"
-                    min={0}
-                    max={30}
-                    value={estDays}
-                    onChange={(e) => setEstDays(e.target.value)}
-                    className="tabular-nums min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-main)]"
-                  />
-                </div>
-              </div>
-
-              <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={estIncludeWitr}
-                  onChange={(e) => setEstIncludeWitr(e.target.checked)}
-                  className="h-4 w-4 accent-[var(--brand-primary)]"
-                />
-                <span>
-                  {locale === 'bn'
-                    ? 'হানাফি মাযহাব অনুযায়ী ওয়াজিব বিতর নামাজও কাজা হিসাবে যুক্ত করুন'
-                    : 'Include Witr prayer in Qaza calculation (Hanafi school)'}
-                </span>
-              </label>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit">
-                  <Calculator className="h-4 w-4" aria-hidden="true" />
-                  <span>{locale === 'bn' ? 'কাজা হিসাব তৈরি ও সেভ করুন' : 'Calculate & Save Qaza'}</span>
-                </Button>
-                <span className="tabular-nums text-xs text-[var(--text-muted)]">
-                  {locale === 'bn'
-                    ? `প্রাক্কলিত মোট দিন: ${Math.round(
-                        (Number(estYears) || 0) * 365 +
-                          (Number(estMonths) || 0) * 30 +
-                          (Number(estDays) || 0)
-                      )} দিন`
-                    : `Estimated total: ${Math.round(
-                        (Number(estYears) || 0) * 365 +
-                          (Number(estMonths) || 0) * 30 +
-                          (Number(estDays) || 0)
-                      )} days`}
-                </span>
-              </div>
-            </form>
-          </SurfaceCard>
-
-          {/* Qaza Progress & Completion Plan */}
-          <SurfaceCard className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-semibold text-[var(--text-main)]">
-                  {locale === 'bn' ? 'ওয়াক্তভিত্তিক কাজা আদায় বোর্ড' : 'Per-Waqt Qaza Repayment Board'}
-                </h2>
-                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                  {salatSummary.estimatedDaysAtOnePerWaqt > 0
-                    ? locale === 'bn'
-                      ? `প্রতি ওয়াক্ত ফরজ নামাজের সাথে ১ ওয়াক্ত কাজা আদায় করলে আনুমানিক ${salatSummary.estimatedDaysAtOnePerWaqt.toLocaleString('bn-BD')} দিনে সব কাজা শেষ হবে।`
-                      : `Praying 1 Qaza alongside each daily prayer will complete your ledger in ~${salatSummary.estimatedDaysAtOnePerWaqt.toLocaleString('en-US')} days.`
-                    : locale === 'bn'
-                    ? 'এই মুহূর্তে কোনো বাকি কাজা নামাজ নেই। আলহামদুলিল্লাহ!'
-                    : 'No remaining Qaza prayers recorded right now. Alhamdulillah!'}
-                </p>
-              </div>
-              <span className="tabular-nums text-sm font-bold text-[var(--brand-primary)]">
-                {salatSummary.qazaCompletionPct}% {locale === 'bn' ? 'সম্পন্ন' : 'Repaid'}
-              </span>
-            </div>
-
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-muted)]">
-              <div
-                className="h-full rounded-full bg-[var(--brand-primary)] transition-all"
-                style={{ width: `${salatSummary.qazaCompletionPct}%` }}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {ALL_TRACKED_WAQTS.map((waqt) => {
-                const meta = WAQT_META[waqt];
-                const remaining = state.qazaLedger[waqt];
-                return (
-                  <div
-                    key={waqt}
-                    className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-semibold text-[var(--text-main)]">
-                          {locale === 'bn' ? meta.bn : meta.en}
-                        </div>
-                        <div className="text-[11px] text-[var(--text-muted)]">
-                          {locale === 'bn' ? meta.rakatBn : meta.rakatEn}
-                        </div>
-                      </div>
-                      <span className="tabular-nums text-xl font-bold text-[var(--brand-primary)]">
-                        {remaining.toLocaleString(locale === 'bn' ? 'bn-BD' : 'en-US')}
-                      </span>
-                    </div>
-
-                    <div className="mt-3 flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        disabled={remaining <= 0}
-                        onClick={() => {
-                          repayQazaPrayer(waqt, 1);
-                          pushToast(
-                            locale === 'bn'
-                              ? `১ ওয়াক্ত ${meta.bn} কাজা আদায় হিসাব হয়েছে।`
-                              : `Recorded 1 ${meta.en} Qaza prayer repaid.`,
-                            'success'
-                          );
-                        }}
-                        className="flex-1"
-                      >
-                        <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{locale === 'bn' ? '১টি আদায় করেছি' : 'Paid 1 Qaza'}</span>
-                      </Button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateQazaLedger({ [waqt]: Math.min(50000, remaining + 1) })
-                        }
-                        aria-label={locale === 'bn' ? '১টি যোগ করুন' : 'Add 1 missed'}
-                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--brand-primary)] cursor-pointer"
-                      >
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </SurfaceCard>
-        </div>
+        <QazaCalculatorSection
+          onJumpToDateLogger={(dateKey) => {
+            setSelectedDate(dateKey);
+            setActiveTab('today');
+          }}
+        />
       )}
 
       {/* ===================================================================== */}
@@ -994,10 +788,69 @@ export function AmalView() {
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 4: 14-DAY HISTORY MATRIX & STREAK ANALYTICS                       */}
+      {/* TAB 4: LIFETIME WORSHIP LEDGER & 14-DAY HISTORY MATRIX                */}
       {/* ===================================================================== */}
-      {activeTab === 'history' && (
+      {activeTab === 'history' && (() => {
+        const allEntries = Object.values(state.dailyIbadah);
+        const totalTrackedDays = allEntries.length;
+        const lifetimeFardPrayed = allEntries.reduce(
+          (sum, entry) => sum + countPrayedFardForDay(entry),
+          0
+        );
+        const lifetimeQuranDays = allEntries.filter((entry) => entry.quranRead).length;
+        const lifetimeTasbih = allEntries.reduce(
+          (sum, entry) => sum + (entry.tasbihCount || 0),
+          0
+        );
+        return (
         <div className="space-y-5">
+          <SurfaceCard className="space-y-4">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-main)]">
+                {locale === 'bn' ? 'আজীবন ইবাদত ও আমল খতিয়ান (Lifetime Ledger)' : 'Lifetime Worship Ledger'}
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                {locale === 'bn'
+                  ? 'আপনার সংরক্ষিত সম্পূর্ণ ইবাদতের সামগ্রিক হিসাব—Google লগইন থাকলে ক্লাউডেও স্থায়ীভাবে সুরক্ষিত থাকবে।'
+                  : 'Your cumulative worship record across all tracked days—permanently preserved when signed in with Google.'}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+                <div className="text-xs text-[var(--text-muted)]">
+                  {locale === 'bn' ? 'মোট রেকর্ডকৃত দিন' : 'Tracked Days'}
+                </div>
+                <div className="mt-1 tabular-nums text-xl font-bold text-[var(--text-main)]">
+                  {totalTrackedDays}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+                <div className="text-xs text-[var(--text-muted)]">
+                  {locale === 'bn' ? 'মোট ফরজ ওয়াক্ত আদায়' : 'Fard Prayers Logged'}
+                </div>
+                <div className="mt-1 tabular-nums text-xl font-bold text-[var(--brand-primary)]">
+                  {lifetimeFardPrayed}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+                <div className="text-xs text-[var(--text-muted)]">
+                  {locale === 'bn' ? 'মোট কোরআন পাঠের দিন' : 'Total Quran Days'}
+                </div>
+                <div className="mt-1 tabular-nums text-xl font-bold text-[var(--text-main)]">
+                  {lifetimeQuranDays}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+                <div className="text-xs text-[var(--text-muted)]">
+                  {locale === 'bn' ? 'মোট তাসবিহ ও যিকির' : 'Lifetime Tasbih'}
+                </div>
+                <div className="mt-1 tabular-nums text-xl font-bold text-[var(--accent-gold)]">
+                  {lifetimeTasbih.toLocaleString(locale === 'bn' ? 'bn-BD' : 'en-US')}
+                </div>
+              </div>
+            </div>
+          </SurfaceCard>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <SurfaceCard className="p-4">
               <div className="text-xs text-[var(--text-muted)]">
@@ -1105,7 +958,8 @@ export function AmalView() {
             </table>
           </SurfaceCard>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import {
   createEmptyDailyIbadahEntry,
+  parseLocale,
   type DailyIbadahEntry,
   type GuestBookmark,
   type GuestStoreState,
@@ -125,7 +126,16 @@ export async function pullAndMergeCloudState(
     const prefSnap = await getDoc(doc(db, 'users', user.uid, 'settings', 'main'));
     if (prefSnap.exists()) {
       const d = prefSnap.data();
-      if (d.locale === 'bn' || d.locale === 'en') next.preferences.locale = d.locale;
+      if (
+        d.locale === 'bn' ||
+        d.locale === 'en' ||
+        d.locale === 'ar' ||
+        d.locale === 'ur' ||
+        d.locale === 'id' ||
+        d.locale === 'tr'
+      ) {
+        next.preferences.locale = parseLocale(d.locale);
+      }
       if (d.theme === 'light' || d.theme === 'dark') next.preferences.theme = d.theme;
       if (typeof d.arabicFontSize === 'number') {
         next.preferences.arabicFontSize = clampInt(d.arabicFontSize, 24, 46);
@@ -143,7 +153,9 @@ export async function pullAndMergeCloudState(
       if (
         d.quranScriptStyle === 'uthmani' ||
         d.quranScriptStyle === 'indopak' ||
-        d.quranScriptStyle === 'noorani_hafezi'
+        d.quranScriptStyle === 'noorani_hafezi' ||
+        d.quranScriptStyle === 'amiri_classic' ||
+        d.quranScriptStyle === 'noto_naskh'
       ) {
         next.preferences.quranScriptStyle = d.quranScriptStyle;
       }

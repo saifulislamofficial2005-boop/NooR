@@ -4,6 +4,7 @@ import {
   type AmalHabit,
   type GuestStoreState,
 } from '../shared/validation';
+import { createDefaultReminderSettings } from '../shared/reminderEngine';
 
 export const GUEST_STORAGE_KEY = 'noor_guest_state_v1';
 
@@ -52,6 +53,9 @@ export function createDefaultGuestState(): GuestStoreState {
     preferences: {
       locale: 'bn',
       theme: 'light',
+      colorPreset: 'emerald',
+      customAccentHex: '#145A46',
+      uiCornerStyle: 'soft',
       arabicFontSize: 32,
       translationFontSize: 16,
       readingMode: 'arabic_translation',
@@ -67,6 +71,9 @@ export function createDefaultGuestState(): GuestStoreState {
       audioAutoAdvance: true,
       audioFollowAlongScroll: true,
       savedCity: '',
+      prayerMethod: 'karachi',
+      asrMadhhab: 'hanafi',
+      reminders: createDefaultReminderSettings(),
     },
     amalHabits: DEFAULT_AMAL_HABITS.map((h) => ({ ...h })),
     amalLogs: {},

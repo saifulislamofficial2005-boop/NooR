@@ -17,6 +17,7 @@ import type {
   QuranSearchResponse,
   SurahSummary,
 } from '../shared/quranTypes';
+import type { Locale } from '../shared/validation';
 import { loadJuzIndex, loadSurahIndex } from '../state/quranOfflineCache';
 import { QuranReaderSurface } from '../components/quran/QuranReaderSurface';
 import { RegularSurahsSection } from '../components/quran/RegularSurahsSection';
@@ -80,7 +81,7 @@ export function QuranView() {
 interface QuranHubProps {
   activeTab: QuranHubTab;
   onSelectTab: (tab: QuranHubTab) => void;
-  locale: 'bn' | 'en';
+  locale: Locale;
   state: ReturnType<typeof useApp>['state'];
   openSurah: ReturnType<typeof useApp>['openSurah'];
   openJuz: ReturnType<typeof useApp>['openJuz'];

@@ -46,7 +46,7 @@
         },
         "locale": {
           "type": "string",
-          "enum": ["bn", "en"]
+          "enum": ["bn", "en", "ar", "ur", "id", "tr"]
         },
         "theme": {
           "type": "string",
@@ -64,7 +64,7 @@
         },
         "quranScriptStyle": {
           "type": "string",
-          "enum": ["uthmani", "indopak", "noorani_hafezi"]
+          "enum": ["uthmani", "indopak", "noorani_hafezi", "amiri_classic", "noto_naskh"]
         },
         "mushafLayout": {
           "type": "string",

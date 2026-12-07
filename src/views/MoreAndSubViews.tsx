@@ -12,6 +12,7 @@ import {
   FileCheck2,
   GraduationCap,
   HeartHandshake,
+  ListChecks,
   LogIn,
   LogOut,
   MapPin,
@@ -26,6 +27,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useApp, type AppRoute } from '../context/AppContext';
+import { UMMAH_LOCALES } from '../i18n/ummahLocales';
 import { CONTENT_PROVENANCE_REGISTRY, type ProvenanceRecord } from '../shared/provenance';
 import { FEATURED_REGULAR_SURAHS } from '../shared/featuredSurahs';
 import {
@@ -58,6 +60,18 @@ export function MoreView() {
       title: t.more.items.prayer.title,
       desc: t.more.items.prayer.desc,
       icon: Clock,
+    },
+    {
+      sub: 'namaz-guide',
+      title:
+        locale === 'bn'
+          ? 'সম্পূর্ণ নামাজ শিক্ষা ও সাহু সিজদা গাইড'
+          : 'Complete Salah, Sahu Sijda & Fiqh Guide',
+      desc:
+        locale === 'bn'
+          ? 'অজু-গোসল, ৫ ওয়াক্তের রাকাত, ধাপে ধাপে নামাজ, সাহু সিজদা, বিতর-তাহাজ্জুদ-ঈদ ও জানাজার নিয়ম।'
+          : 'Wudu, 5-waqt rakats, step-by-step Salah, Sahu Sijda, Witr, Tahajjud, Eid, Istikhara & Janazah.',
+      icon: ListChecks,
     },
     {
       sub: 'qibla',
@@ -625,25 +639,35 @@ export function SettingsView() {
         </h2>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <div>
+          <div className="sm:col-span-2">
             <span className="mb-2 block text-sm font-medium text-[var(--text-main)]">
               {t.settings.languageLabel}
             </span>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                variant={locale === 'bn' ? 'primary' : 'secondary'}
-                size="sm"
-                onClick={() => setLocale('bn')}
-              >
-                বাংলা
-              </Button>
-              <Button
-                variant={locale === 'en' ? 'primary' : 'secondary'}
-                size="sm"
-                onClick={() => setLocale('en')}
-              >
-                English
-              </Button>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {UMMAH_LOCALES.map((item) => {
+                const active = locale === item.code;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => setLocale(item.code)}
+                    className={`flex min-h-[48px] flex-col items-start justify-center rounded-xl border px-3.5 py-2 text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-main)] hover:border-[var(--brand-primary)]'
+                    }`}
+                  >
+                    <span className="text-sm font-semibold">{item.nativeLabel}</span>
+                    <span
+                      className={`text-[11px] ${
+                        active ? 'text-white/80' : 'text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {item.englishName} · {item.regionHint}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -702,7 +726,7 @@ export function SettingsView() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {(
             [
               {
@@ -719,9 +743,21 @@ export function SettingsView() {
               },
               {
                 id: 'uthmani',
-                titleBn: 'উসমানি লিপি (Uthmani)',
+                titleBn: 'উসমানি মাদানি (Uthmani)',
                 titleEn: 'Uthmani Script',
                 fontClass: 'font-arabic-quran',
+              },
+              {
+                id: 'amiri_classic',
+                titleBn: 'আমিরি ক্লাসিক (Amiri)',
+                titleEn: 'Amiri Classic Naskh',
+                fontClass: 'font-arabic-amiri',
+              },
+              {
+                id: 'noto_naskh',
+                titleBn: 'নোটো নাসখ স্পষ্ট (Noto Naskh)',
+                titleEn: 'Noto Naskh Clear',
+                fontClass: 'font-arabic-noto-naskh',
               },
             ] as const
           ).map((opt) => {

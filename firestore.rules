@@ -76,12 +76,12 @@ service cloud.firestore {
           'qazaCompletedTotal', 'qazaBaselineYears', 'updatedAt'
         ]) &&
         data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId &&
-        data.locale is string && data.locale.size() == 2 && data.locale in ['bn', 'en'] &&
+        data.locale is string && data.locale.size() == 2 && data.locale in ['bn', 'en', 'ar', 'ur', 'id', 'tr'] &&
         data.theme is string && data.theme.size() <= 8 && data.theme in ['light', 'dark'] &&
         data.arabicFontSize is int && data.arabicFontSize >= 24 && data.arabicFontSize <= 46 &&
         data.translationFontSize is int && data.translationFontSize >= 14 && data.translationFontSize <= 22 &&
         data.readingMode is string && data.readingMode.size() <= 24 && data.readingMode in ['arabic_translation', 'arabic_only', 'translation_focus'] &&
-        data.quranScriptStyle is string && data.quranScriptStyle.size() <= 24 && data.quranScriptStyle in ['uthmani', 'indopak', 'noorani_hafezi'] &&
+        data.quranScriptStyle is string && data.quranScriptStyle.size() <= 24 && data.quranScriptStyle in ['uthmani', 'indopak', 'noorani_hafezi', 'amiri_classic', 'noto_naskh'] &&
         data.mushafLayout is string && data.mushafLayout.size() <= 24 && data.mushafLayout in ['cards', 'mushaf_page', 'noorani_ruled'] &&
         data.mushafPaperTone is string && data.mushafPaperTone.size() <= 16 && data.mushafPaperTone in ['ivory', 'white', 'sepia', 'dark'] &&
         data.translationEdition is string && data.translationEdition.size() <= 16 && data.translationEdition in ['bn.bengali', 'bn.hoque', 'en.sahih'] &&

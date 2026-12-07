@@ -13,6 +13,9 @@
   --brand-dark: #0B3D32;
   --brand-soft: #EAF3EE;
   --brand-soft-strong: #D7E9DF;
+  --hero-from: #0B3D32;
+  --hero-via: #104E3E;
+  --hero-to: #0A342B;
 
   --bg-canvas: #FAF8F2;
   --bg-surface: #FFFFFF;
@@ -53,6 +56,9 @@
   --brand-dark: #0B3D32;
   --brand-soft: #132A23;
   --brand-soft-strong: #1B3B31;
+  --hero-from: #0B3D32;
+  --hero-via: #114A3B;
+  --hero-to: #082C24;
 
   --bg-canvas: #0B1512;
   --bg-surface: #12201C;
@@ -80,6 +86,13 @@
   --shadow-floating: 0 14px 36px rgba(0, 0, 0, 0.45);
 
   color-scheme: dark;
+}
+
+html[data-corners="crisp"] {
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
 }
 
 @layer base {

@@ -4,6 +4,17 @@ import {
   isVerifiedReciterId,
   type VerifiedReciterId,
 } from './audioCatalog';
+import type { AsrMadhhab, CalculationMethodId } from './prayerTimes';
+import {
+  isValidHexColor,
+  type ColorThemePresetId,
+  type UiCornerStyle,
+} from './themeBuilder';
+import {
+  createDefaultReminderSettings,
+  sanitizeReminderSettings,
+  type ReminderSettings,
+} from './reminderEngine';
 
 export type Locale = 'bn' | 'en' | 'ar' | 'ur' | 'id' | 'tr';
 export type ThemeMode = 'light' | 'dark';
@@ -48,6 +59,11 @@ export interface QazaLedger {
   witr: number;
   completedTotal: number;
   baselineYears: number;
+  birthYear?: number;
+  balighAge?: number;
+  obligationStartDate?: string;
+  exemptDaysPerMonth?: number;
+  dailyQazaTarget?: number;
 }
 
 export interface MosqueSearchInput {
@@ -74,6 +90,9 @@ export interface AmalHabit {
 export interface GuestPreferences {
   locale: Locale;
   theme: ThemeMode;
+  colorPreset: ColorThemePresetId;
+  customAccentHex: string;
+  uiCornerStyle: UiCornerStyle;
   arabicFontSize: number; // 24 - 46 px
   translationFontSize: number; // 14 - 22 px
   readingMode: QuranReadingMode;
@@ -89,6 +108,12 @@ export interface GuestPreferences {
   audioAutoAdvance: boolean;
   audioFollowAlongScroll: boolean;
   savedCity: string;
+  savedLat?: number;
+  savedLng?: number;
+  savedUtcOffset?: number;
+  prayerMethod: CalculationMethodId;
+  asrMadhhab: AsrMadhhab;
+  reminders: ReminderSettings;
 }
 
 export interface GuestBookmark {
@@ -297,6 +322,52 @@ export function validateGuestBackupPayload(raw: unknown): ValidationResult<Guest
     prefs.audioFollowAlongScroll === undefined ? true : Boolean(prefs.audioFollowAlongScroll);
   const savedCity = typeof prefs.savedCity === 'string' ? prefs.savedCity.trim().slice(0, 80) : '';
 
+  const colorPreset: ColorThemePresetId =
+    prefs.colorPreset === 'kaaba_gold' ||
+    prefs.colorPreset === 'madinah_teal' ||
+    prefs.colorPreset === 'andalus_indigo' ||
+    prefs.colorPreset === 'makkah_rosewood' ||
+    prefs.colorPreset === 'olive_aqsa' ||
+    prefs.colorPreset === 'custom'
+      ? prefs.colorPreset
+      : 'emerald';
+  const customAccentHex =
+    typeof prefs.customAccentHex === 'string' && isValidHexColor(prefs.customAccentHex)
+      ? prefs.customAccentHex.toUpperCase()
+      : '#145A46';
+  const uiCornerStyle: UiCornerStyle = prefs.uiCornerStyle === 'crisp' ? 'crisp' : 'soft';
+
+  const latNum = Number(prefs.savedLat);
+  const lngNum = Number(prefs.savedLng);
+  const offsetNum = Number(prefs.savedUtcOffset);
+  const hasValidSavedCoords =
+    prefs.savedLat !== undefined &&
+    prefs.savedLng !== undefined &&
+    Number.isFinite(latNum) &&
+    Number.isFinite(lngNum) &&
+    latNum >= -90 &&
+    latNum <= 90 &&
+    lngNum >= -180 &&
+    lngNum <= 180;
+  const savedLat = hasValidSavedCoords ? latNum : undefined;
+  const savedLng = hasValidSavedCoords ? lngNum : undefined;
+  const savedUtcOffset =
+    hasValidSavedCoords && Number.isFinite(offsetNum) && offsetNum >= -12 && offsetNum <= 14
+      ? offsetNum
+      : undefined;
+
+  const prayerMethod: CalculationMethodId =
+    prefs.prayerMethod === 'mwl' ||
+    prefs.prayerMethod === 'isna' ||
+    prefs.prayerMethod === 'umm_al_qura' ||
+    prefs.prayerMethod === 'egypt'
+      ? prefs.prayerMethod
+      : 'karachi';
+  const asrMadhhab: AsrMadhhab = prefs.asrMadhhab === 'standard' ? 'standard' : 'hanafi';
+  const reminders = prefs.reminders
+    ? sanitizeReminderSettings(prefs.reminders)
+    : createDefaultReminderSettings();
+
   if (!Array.isArray(obj.amalHabits)) {
     return { ok: false, error: 'Invalid amal habits list in backup.' };
   }
@@ -384,6 +455,9 @@ export function validateGuestBackupPayload(raw: unknown): ValidationResult<Guest
       preferences: {
         locale,
         theme,
+        colorPreset,
+        customAccentHex,
+        uiCornerStyle,
         arabicFontSize,
         translationFontSize,
         readingMode,
@@ -399,6 +473,12 @@ export function validateGuestBackupPayload(raw: unknown): ValidationResult<Guest
         audioAutoAdvance,
         audioFollowAlongScroll,
         savedCity,
+        ...(savedLat !== undefined ? { savedLat } : {}),
+        ...(savedLng !== undefined ? { savedLng } : {}),
+        ...(savedUtcOffset !== undefined ? { savedUtcOffset } : {}),
+        prayerMethod,
+        asrMadhhab,
+        reminders,
       },
       amalHabits,
       amalLogs,
@@ -446,6 +526,15 @@ function sanitizeQazaLedger(input: unknown): QazaLedger {
   if (!input || typeof input !== 'object') return createDefaultQazaLedger();
   const q = input as Record<string, unknown>;
   const baselineRaw = Number(q.baselineYears);
+  const birthYearRaw = Number(q.birthYear);
+  const balighRaw = Number(q.balighAge);
+  const exemptRaw = Number(q.exemptDaysPerMonth);
+  const targetRaw = Number(q.dailyQazaTarget);
+  const startDateRaw =
+    typeof q.obligationStartDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(q.obligationStartDate)
+      ? q.obligationStartDate
+      : undefined;
+
   return {
     fajr: clampNumber(q.fajr, 0, 50000, 0),
     dhuhr: clampNumber(q.dhuhr, 0, 50000, 0),
@@ -457,6 +546,19 @@ function sanitizeQazaLedger(input: unknown): QazaLedger {
     baselineYears: Number.isFinite(baselineRaw)
       ? Math.min(100, Math.max(0, Math.round(baselineRaw * 10) / 10))
       : 0,
+    ...(Number.isInteger(birthYearRaw) && birthYearRaw >= 1930 && birthYearRaw <= 2030
+      ? { birthYear: birthYearRaw }
+      : {}),
+    ...(Number.isInteger(balighRaw) && balighRaw >= 9 && balighRaw <= 25
+      ? { balighAge: balighRaw }
+      : {}),
+    ...(startDateRaw ? { obligationStartDate: startDateRaw } : {}),
+    ...(Number.isFinite(exemptRaw) && exemptRaw >= 0 && exemptRaw <= 10
+      ? { exemptDaysPerMonth: Math.round(exemptRaw) }
+      : {}),
+    ...(Number.isInteger(targetRaw) && targetRaw >= 1 && targetRaw <= 50
+      ? { dailyQazaTarget: targetRaw }
+      : {}),
   };
 }
 

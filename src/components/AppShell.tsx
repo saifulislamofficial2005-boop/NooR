@@ -19,6 +19,7 @@ import { UMMAH_LOCALES, getUmmahLocaleMeta } from '../i18n/ummahLocales';
 import type { Locale } from '../shared/validation';
 import { PersistentMiniPlayer } from './audio/PersistentMiniPlayer';
 import { PWAInstallButton } from './pwa/PWAInstallButton';
+import { ActiveReminderBanner } from './reminders/ActiveReminderBanner';
 import { Button, NoorLogo, ToastRegion } from './ui/Primitives';
 
 interface AppShellProps {
@@ -39,7 +40,6 @@ export function AppShell({ children }: AppShellProps) {
     navigate,
     openQuranTab,
     setLocale,
-    toggleLocale,
     toggleTheme,
     dismissToast,
   } = useApp();
@@ -177,6 +177,9 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </div>
       </header>
+
+      {/* Active Prayer / Adhan / Quran / Dua Reminder Alert */}
+      <ActiveReminderBanner />
 
       {/* Offline Awareness Banner */}
       {!isOnline && (

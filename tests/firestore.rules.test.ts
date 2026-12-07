@@ -66,4 +66,16 @@ test('Firestore security rules satisfy the Eight Pillars and Dirty Dozen invaria
   // Blueprint defines all 5 entities
   assert.equal(Object.keys(blueprint.entities).length, 5);
   assert.equal(Object.keys(blueprint.firestore).length, 5);
+
+  // Synced 6 Ummah locales and 5 Quran script styles
+  assert.ok(
+    rules.includes("data.locale in ['bn', 'en', 'ar', 'ur', 'id', 'tr']"),
+    'firestore.rules must allow all 6 Ummah locales'
+  );
+  assert.ok(
+    rules.includes(
+      "data.quranScriptStyle in ['uthmani', 'indopak', 'noorani_hafezi', 'amiri_classic', 'noto_naskh']"
+    ),
+    'firestore.rules must allow all 5 Quran script styles'
+  );
 });

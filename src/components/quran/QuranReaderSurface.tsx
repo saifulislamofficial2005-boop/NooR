@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDownToLine,
   ArrowLeft,
   Bookmark,
   BookmarkCheck,
@@ -179,6 +180,10 @@ export function QuranReaderSurface({
       ? 'font-arabic-noorani'
       : quranScriptStyle === 'indopak'
       ? 'font-arabic-indopak'
+      : quranScriptStyle === 'amiri_classic'
+      ? 'font-arabic-amiri'
+      : quranScriptStyle === 'noto_naskh'
+      ? 'font-arabic-noto-naskh'
       : 'font-arabic-quran';
 
   const [loading, setLoading] = useState(true);
@@ -194,6 +199,42 @@ export function QuranReaderSurface({
   const [showLiveFollowTranslation, setShowLiveFollowTranslation] = useState(true);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const wakeLockSentinelRef = useRef<{ release: () => Promise<void> } | null>(null);
+
+  // Hands-free Auto-Scroll reading & Line Spacing comfort state
+  const [autoScrollActive, setAutoScrollActive] = useState(false);
+  const [autoScrollSpeed, setAutoScrollSpeed] = useState<1 | 2 | 3>(1);
+  const [arabicLineHeight, setArabicLineHeight] = useState<'compact' | 'normal' | 'relaxed'>('normal');
+
+  useEffect(() => {
+    if (!autoScrollActive) return;
+    let rafId = 0;
+    let lastTime = performance.now();
+    const pxPerSec = autoScrollSpeed === 1 ? 22 : autoScrollSpeed === 2 ? 42 : 70;
+    let carry = 0;
+
+    const tick = (now: number) => {
+      const dt = Math.min(100, now - lastTime) / 1000;
+      lastTime = now;
+      carry += pxPerSec * dt;
+      if (carry >= 1) {
+        const step = Math.floor(carry);
+        carry -= step;
+        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+        if (window.scrollY >= maxScroll - 2) {
+          setAutoScrollActive(false);
+          return;
+        }
+        window.scrollBy(0, step);
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [autoScrollActive, autoScrollSpeed]);
+
+  const arabicLineHeightVal =
+    arabicLineHeight === 'compact' ? 1.95 : arabicLineHeight === 'relaxed' ? 2.65 : 2.3;
 
   const [selectedMushafAyah, setSelectedMushafAyah] = useState<{
     ayah: QuranAyah;
@@ -815,13 +856,13 @@ export function QuranReaderSurface({
           </div>
         </div>
 
-        {/* Canonical Uthmani / Indo-Pak / Noorani Hafezi Styled Arabic Scripture */}
+        {/* Canonical Uthmani / Indo-Pak / Noorani Hafezi / Amiri / Noto Naskh Arabic Scripture */}
         {readingMode !== 'translation_focus' && (
           <p
             dir="rtl"
             lang="ar"
             className={`${arabicFontClass} text-right text-[var(--text-main)]`}
-            style={{ fontSize: `${arabicFontSize}px` }}
+            style={{ fontSize: `${arabicFontSize}px`, lineHeight: arabicLineHeightVal }}
           >
             {ayah.arabicUthmani}{' '}
             <span className="text-[var(--accent-gold)] select-none">
@@ -1477,6 +1518,48 @@ export function QuranReaderSurface({
 
             <button
               type="button"
+              onClick={() => setAutoScrollActive((prev) => !prev)}
+              aria-pressed={autoScrollActive}
+              title={locale === 'bn' ? 'হ্যান্ডস-ফ্রি অটো-স্ক্রল তিলাওয়াত' : 'Hands-free auto-scroll'}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors cursor-pointer ${
+                autoScrollActive
+                  ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-main)] hover:bg-[var(--brand-soft)]'
+              }`}
+            >
+              <ArrowDownToLine className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {autoScrollActive
+                  ? locale === 'bn'
+                    ? 'স্ক্রল থামান'
+                    : 'Stop Scroll'
+                  : locale === 'bn'
+                  ? 'অটো-স্ক্রল'
+                  : 'Auto-Scroll'}
+              </span>
+            </button>
+
+            {autoScrollActive && (
+              <div className="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 text-[11px]">
+                {([1, 2, 3] as const).map((spd) => (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => setAutoScrollSpeed(spd)}
+                    className={`min-h-[30px] rounded-lg px-2 font-semibold cursor-pointer ${
+                      autoScrollSpeed === spd
+                        ? 'bg-[var(--brand-primary)] text-white'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {spd}x
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
               onClick={() => setSettingsOpen((prev) => !prev)}
               aria-expanded={settingsOpen}
               className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors cursor-pointer ${
@@ -1500,31 +1583,45 @@ export function QuranReaderSurface({
         {/* Collapsible In-Reader Settings Drawer */}
         {settingsOpen && (
           <div className="mt-4 space-y-4 border-t border-[var(--border-subtle)] pt-4">
-            {/* Script Style Preview Picker (Noorani Hafezi vs Indo-Pak vs Uthmani) */}
+            {/* Script Style Preview Picker (5 Arabic Quran Calligraphy Styles) */}
             <div>
               <span className="mb-2 block text-xs font-medium text-[var(--text-main)]">
-                {locale === 'bn' ? 'কুরআন লিপি / হরফ স্টাইল' : 'Quran Script & Calligraphy Style'}
+                {locale === 'bn'
+                  ? 'কুরআন লিপি / হরফ স্টাইল (৫টি ক্যালিগ্রাফি)'
+                  : 'Quran Script & Calligraphy Style (5 Fonts)'}
               </span>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
                 {(
                   [
                     {
                       id: 'noorani_hafezi',
-                      titleBn: 'নূরানী হাফিজিয়া (মোটা হরফ)',
-                      titleEn: 'Noorani Hafezi (Bold)',
+                      titleBn: 'নূরানী হাফিজিয়া',
+                      titleEn: 'Noorani Hafezi',
                       fontClass: 'font-arabic-noorani',
                     },
                     {
                       id: 'indopak',
-                      titleBn: 'ইন্দো-পাক (Indo-Pak)',
+                      titleBn: 'ইন্দো-পাক',
                       titleEn: 'Indo-Pak Naskh',
                       fontClass: 'font-arabic-indopak',
                     },
                     {
                       id: 'uthmani',
-                      titleBn: 'উসমানি (Uthmani Madani)',
+                      titleBn: 'উসমানি মাদানি',
                       titleEn: 'Uthmani Madani',
                       fontClass: 'font-arabic-quran',
+                    },
+                    {
+                      id: 'amiri_classic',
+                      titleBn: 'আমিরি ক্লাসিক',
+                      titleEn: 'Amiri Classic',
+                      fontClass: 'font-arabic-amiri',
+                    },
+                    {
+                      id: 'noto_naskh',
+                      titleBn: 'নোটো নাসখ স্পষ্ট',
+                      titleEn: 'Noto Naskh Clear',
+                      fontClass: 'font-arabic-noto-naskh',
                     },
                   ] as const
                 ).map((opt) => {
@@ -1558,6 +1655,68 @@ export function QuranReaderSurface({
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* Line Spacing & Auto-Scroll Quick Controls */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <span className="mb-1.5 block text-xs font-medium text-[var(--text-main)]">
+                  {locale === 'bn' ? 'আরবি লাইনের ফাঁকা (Line Spacing)' : 'Arabic Line Spacing'}
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'compact', bn: 'ঘন', en: 'Compact' },
+                      { id: 'normal', bn: 'স্বাভাবিক', en: 'Normal' },
+                      { id: 'relaxed', bn: 'প্রশস্ত', en: 'Relaxed' },
+                    ] as const
+                  ).map((sp) => (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => setArabicLineHeight(sp.id)}
+                      className={`min-h-[36px] rounded-xl border text-xs font-medium cursor-pointer ${
+                        arabicLineHeight === sp.id
+                          ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)] text-[var(--brand-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {locale === 'bn' ? sp.bn : sp.en}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="mb-1.5 block text-xs font-medium text-[var(--text-main)]">
+                  {locale === 'bn' ? 'হ্যান্ডস-ফ্রি অটো-স্ক্রল গতি' : 'Auto-Scroll Speed'}
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { spd: 1 as const, bn: 'ধীর (১x)', en: 'Slow (1x)' },
+                      { spd: 2 as const, bn: 'মাঝারি (২x)', en: 'Medium (2x)' },
+                      { spd: 3 as const, bn: 'দ্রুত (৩x)', en: 'Brisk (3x)' },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.spd}
+                      type="button"
+                      onClick={() => {
+                        setAutoScrollSpeed(item.spd);
+                        setAutoScrollActive(true);
+                      }}
+                      className={`min-h-[36px] rounded-xl border text-xs font-medium cursor-pointer ${
+                        autoScrollActive && autoScrollSpeed === item.spd
+                          ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {locale === 'bn' ? item.bn : item.en}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

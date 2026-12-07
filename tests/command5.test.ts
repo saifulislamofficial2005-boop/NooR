@@ -11,6 +11,17 @@ import { VERIFIED_HADITHS, getDailyFeaturedHadith } from '../src/shared/hadithDa
 import { VERIFIED_DUAS, getDailyFeaturedDua } from '../src/shared/duaData.ts';
 import { VERIFIED_TAFSIR_ENTRIES } from '../src/shared/tafsirData.ts';
 import { TRANSLATIONS } from '../src/i18n/translations.ts';
+import { UMMAH_LOCALES, isRtlLocale } from '../src/i18n/ummahLocales.ts';
+import { parseLocale } from '../src/shared/validation.ts';
+import {
+  FIVE_WAQT_RAKATS,
+  FORBIDDEN_PRAYER_TIMES,
+  JANAZAH_GUIDE,
+  NAMAZ_STEPS,
+  PURITY_GUIDES,
+  SAHU_SIJDA_GUIDE,
+  SPECIAL_PRAYERS,
+} from '../src/shared/namazGuideData.ts';
 
 test('Local astronomical prayer times compute valid chronological schedules across global cities', () => {
   const testDate = new Date(2026, 3, 15, 12, 0, 0); // April 15, 2026
@@ -144,4 +155,38 @@ test('Public UI translations contain zero internal platform or technical disclos
       `Public translations must not expose internal term matching ${pattern}`
     );
   }
+});
+
+test('Complete Salah & Fiqh Guide, 6 Ummah locales, Sihah Sittah Hadiths, and Six Kalimas are intact', () => {
+  // Complete Salah, Sahu Sijda & Janazah dataset
+  assert.ok(PURITY_GUIDES.wuduFardBn.length >= 4);
+  assert.ok(FIVE_WAQT_RAKATS.length >= 6);
+  assert.equal(FORBIDDEN_PRAYER_TIMES.length, 3);
+  assert.equal(NAMAZ_STEPS.length, 10);
+  assert.ok(SAHU_SIJDA_GUIDE.howToPerformStepsBn.length >= 5);
+  assert.ok(SPECIAL_PRAYERS.length >= 7);
+  assert.ok(JANAZAH_GUIDE.adultDua.arabic.trim().length > 0);
+
+  // 6 Global Ummah locales & RTL detection
+  assert.equal(UMMAH_LOCALES.length, 6);
+  for (const loc of ['bn', 'en', 'ar', 'ur', 'id', 'tr'] as const) {
+    assert.equal(parseLocale(loc), loc);
+    assert.ok(TRANSLATIONS[loc], `Translation pack missing for ${loc}`);
+  }
+  assert.equal(isRtlLocale('ar'), true);
+  assert.equal(isRtlLocale('ur'), true);
+  assert.equal(isRtlLocale('bn'), false);
+  assert.equal(isRtlLocale('en'), false);
+
+  // Sihah Sittah coverage across 24+ verified Hadiths
+  assert.ok(VERIFIED_HADITHS.length >= 24);
+  const books = new Set(VERIFIED_HADITHS.map((h) => h.book));
+  for (const b of ['bukhari', 'muslim', 'abudawud', 'tirmidhi', 'nasai', 'ibnmajah'] as const) {
+    assert.ok(books.has(b), `Sihah Sittah book ${b} must have authentic hadith entries`);
+  }
+
+  // Six Kalimas + everyday Masnoon Duas across 24+ entries
+  assert.ok(VERIFIED_DUAS.length >= 24);
+  const kalimas = VERIFIED_DUAS.filter((d) => d.category === 'kalima');
+  assert.equal(kalimas.length, 6, 'All Six Kalimas must be present');
 });
