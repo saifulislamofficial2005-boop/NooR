@@ -604,7 +604,7 @@ export function HomeView() {
                   role="tab"
                   aria-selected={dailyCardTab === 'hadith'}
                   onClick={() => setDailyCardTab('hadith')}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     dailyCardTab === 'hadith'
                       ? 'bg-[var(--brand-primary)] text-white'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-main)]'
@@ -617,7 +617,7 @@ export function HomeView() {
                   role="tab"
                   aria-selected={dailyCardTab === 'dua'}
                   onClick={() => setDailyCardTab('dua')}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     dailyCardTab === 'dua'
                       ? 'bg-[var(--brand-primary)] text-white'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-main)]'

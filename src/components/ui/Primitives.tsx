@@ -10,8 +10,25 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 
-export function NoorLogo({ size = 28 }: { size?: number }) {
+export function NoorLogo({ size = 32 }: { size?: number }) {
   const uid = React.useId().replace(/:/g, '');
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  if (!imgFailed) {
+    return (
+      <img
+        src="/noor-logo.png"
+        alt="NOOR"
+        width={size}
+        height={size}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        style={{ width: size, height: size }}
+        className="shrink-0 rounded-[23%] object-cover shadow-sm ring-1 ring-black/10 dark:ring-white/15"
+      />
+    );
+  }
+
   return (
     <svg
       width={size}
@@ -20,7 +37,7 @@ export function NoorLogo({ size = 28 }: { size?: number }) {
       fill="none"
       role="img"
       aria-label="NOOR"
-      className="shrink-0 rounded-[24%] shadow-sm ring-1 ring-black/10 dark:ring-white/15"
+      className="shrink-0 rounded-[23%] shadow-sm ring-1 ring-black/10 dark:ring-white/15"
     >
       <defs>
         <radialGradient id={`noor-bg-${uid}`} cx="38%" cy="30%" r="78%">
@@ -45,12 +62,10 @@ export function NoorLogo({ size = 28 }: { size?: number }) {
         strokeOpacity="0.4"
         strokeWidth="1.4"
       />
-      {/* Luminous Crescent */}
       <path
         d="M36.8 13.4C26.7 12.2 17.5 19.3 16.2 29.4C14.9 39.5 22 48.7 32.1 50C40 51 47.4 46.8 50.4 39.8C46.3 43.3 40.8 44.9 35.2 44.1C27.2 42.9 21.7 35.4 22.9 27.4C24 20 30 14.3 36.8 13.4Z"
         fill={`url(#noor-gold-${uid})`}
       />
-      {/* Crisp 8-Pointed Rub el Hizb Star */}
       <g transform="translate(40 28)">
         <rect
           x="-6.2"

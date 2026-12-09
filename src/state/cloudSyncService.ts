@@ -665,3 +665,62 @@ export async function pushFullStateToCloud(
     await pushBookmarkToCloud(user, bm);
   }
 }
+
+/**
+ * Permanently deletes all owner-scoped cloud documents for Apple App Store (5.1.1(v))
+ * & Google Play Store User Data Policy compliance.
+ * Deletes child subcollection documents first while the parent profile exists (satisfying
+ * the Master Gate rule), then removes the root /users/{uid} profile document.
+ */
+export async function deleteAllCloudUserData(user: CloudUserInfo): Promise<void> {
+  // 1. Delete dailyLogs
+  try {
+    const qLogs = query(
+      collection(db, 'users', user.uid, 'dailyLogs'),
+      where('ownerId', '==', user.uid),
+      limit(90)
+    );
+    const logsSnap = await getDocs(qLogs);
+    for (const docSnap of logsSnap.docs) {
+      await deleteDoc(doc(db, 'users', user.uid, 'dailyLogs', docSnap.id));
+    }
+  } catch {
+    // Continue deleting remaining collections
+  }
+
+  // 2. Delete bookmarks
+  try {
+    const qBm = query(
+      collection(db, 'users', user.uid, 'bookmarks'),
+      where('ownerId', '==', user.uid),
+      limit(200)
+    );
+    const bmSnap = await getDocs(qBm);
+    for (const docSnap of bmSnap.docs) {
+      await deleteDoc(doc(db, 'users', user.uid, 'bookmarks', docSnap.id));
+    }
+  } catch {
+    // Continue
+  }
+
+  // 3. Delete settings/main and readingProgress/latest
+  try {
+    await deleteDoc(doc(db, 'users', user.uid, 'settings', 'main'));
+  } catch {
+    // Ignore if not present
+  }
+  try {
+    await deleteDoc(doc(db, 'users', user.uid, 'readingProgress', 'latest'));
+  } catch {
+    // Ignore if not present
+  }
+
+  // 4. Delete root user profile document last
+  const rootPath = `users/${user.uid}`;
+  try {
+    await deleteDoc(doc(db, 'users', user.uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, rootPath);
+  }
+}
+

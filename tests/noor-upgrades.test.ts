@@ -471,7 +471,41 @@ test('Express Adhan audio catalog and SSRF-safe allowlist reject invalid muezzin
     assert.equal(badRes.status, 400);
     const badJson = (await badRes.json()) as { code: string };
     assert.equal(badJson.code, 'INVALID_MUEZZIN');
+
+    // Play Store & Apple App Store readiness endpoints
+    const manifestRes = await fetch(`http://127.0.0.1:${port}/manifest.webmanifest`);
+    assert.equal(manifestRes.status, 200);
+    const manifestJson = (await manifestRes.json()) as {
+      short_name: string;
+      display: string;
+      prefer_related_applications: boolean;
+      icons: Array<{ src: string }>;
+    };
+    assert.equal(manifestJson.short_name, 'NOOR');
+    assert.equal(manifestJson.display, 'standalone');
+    assert.equal(manifestJson.prefer_related_applications, false);
+    assert.equal(manifestJson.icons.length, 3);
+
+    const assetLinksRes = await fetch(`http://127.0.0.1:${port}/.well-known/assetlinks.json`);
+    assert.equal(assetLinksRes.status, 200);
+    const assetLinksJson = (await assetLinksRes.json()) as Array<{
+      relation: string[];
+      target: { namespace: string; package_name: string };
+    }>;
+    assert.equal(assetLinksJson[0]?.target.namespace, 'android_app');
+
+    const privacyRes = await fetch(`http://127.0.0.1:${port}/api/privacy`);
+    assert.equal(privacyRes.status, 200);
+    const privacyJson = (await privacyRes.json()) as {
+      zeroAds: boolean;
+      zeroDataSale: boolean;
+      dataControl: { cloudAccountDeletionAvailableInApp: boolean };
+    };
+    assert.equal(privacyJson.zeroAds, true);
+    assert.equal(privacyJson.zeroDataSale, true);
+    assert.equal(privacyJson.dataControl.cloudAccountDeletionAvailableInApp, true);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+

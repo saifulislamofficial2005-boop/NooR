@@ -1,0 +1,75 @@
+{
+  "id": "/",
+  "name": "NOOR (নূর) — The Islamic Companion",
+  "short_name": "NOOR",
+  "description": "Complete Quran Sharif (Noorani Hafezi & Uthmani), prayer times, Qibla compass, verified Hadith, Duas, Qaza tracker, Hajj & Umrah guide, and Zakat calculator.",
+  "theme_color": "#0B3D32",
+  "background_color": "#0B3D32",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "start_url": "/",
+  "scope": "/",
+  "lang": "bn",
+  "dir": "auto",
+  "prefer_related_applications": false,
+  "categories": ["lifestyle", "education", "books"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "কোরআন শরীফ (Quran)",
+      "short_name": "কোরআন",
+      "url": "/#/quran/surahs",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "নামাজের সময় (Prayer Times)",
+      "short_name": "নামাজ",
+      "url": "/#/more/prayer",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "দৈনিক আমল ও কাজা (Amal)",
+      "short_name": "আমল",
+      "url": "/#/amal",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

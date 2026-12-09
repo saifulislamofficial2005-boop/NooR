@@ -151,6 +151,61 @@ export function createApp() {
     next();
   });
 
+  // Ensure Web App Manifest always resolves with proper MIME type in both dev and production
+  app.get('/manifest.webmanifest', (_req: Request, res: Response) => {
+    const prodPath = path.resolve(__dirname, 'dist', 'manifest.webmanifest');
+    const pubPath = path.resolve(__dirname, 'public', 'manifest.webmanifest');
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(IS_PRODUCTION ? prodPath : pubPath);
+  });
+
+  // Google Play Store Trusted Web Activity (TWA) Digital Asset Links endpoint
+  app.get('/.well-known/assetlinks.json', (_req: Request, res: Response) => {
+    const packageName = process.env.ANDROID_PACKAGE_NAME || 'app.noor.islamic.companion';
+    const sha256Fingerprint =
+      process.env.ANDROID_SHA256_FINGERPRINT ||
+      '00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00';
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.json([
+      {
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: {
+          namespace: 'android_app',
+          package_name: packageName,
+          sha256_cert_fingerprints: [sha256Fingerprint],
+        },
+      },
+    ]);
+  });
+
+  // Play Store & Apple App Store Privacy & Data Safety Policy endpoint
+  app.get('/api/privacy', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.json({
+      app: 'NOOR (নূর) — The Islamic Companion',
+      version: '1.0.0',
+      policyUpdated: '2026-12-09',
+      zeroAds: true,
+      zeroDataSale: true,
+      guestFirstOffline: true,
+      permissions: {
+        geolocation:
+          'Used strictly on user request to calculate accurate 64-district / local prayer times, Qibla compass bearing, and nearby mosques.',
+        microphone:
+          'Used strictly on-device via browser SpeechRecognition for Qaida and Surah pronunciation practice. Audio is never uploaded or stored on our servers.',
+        notificationsAndAudio:
+          'Used strictly on-device for 5-Waqt Adhan alerts, Nafl prayer reminders, and Sehri/Iftar alarms.',
+      },
+      dataControl: {
+        localResetAvailableInApp: true,
+        cloudAccountDeletionAvailableInApp: true,
+        jsonExportAvailableInApp: true,
+      },
+    });
+  });
+
   // Health endpoint
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
@@ -616,9 +671,53 @@ async function startServer() {
   const app = createApp();
 
   if (!IS_PRODUCTION) {
+    // HMR is disabled in preview; provide Vite's CSS/client helpers without opening a failing WebSocket.
+    app.get('/@vite/client', (_req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.send(`
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export function injectQuery(url) { return url; }
+export class ErrorOverlay extends HTMLElement {}
+`);
+    });
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);

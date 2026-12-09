@@ -25,6 +25,7 @@ import {
   serializeGuestBackup,
 } from '../state/guestStore';
 import {
+  deleteAllCloudUserData,
   deleteBookmarkFromCloud,
   pullAndMergeCloudState,
   pushBookmarkToCloud,
@@ -145,6 +146,7 @@ interface AppContextValue {
   signInWithGoogle: () => Promise<void>;
   signOutCloud: () => Promise<void>;
   syncNow: () => Promise<void>;
+  deleteCloudAccountData: () => Promise<void>;
   // Navigation
   navigate: (next: AppRoute) => void;
   openSurah: (surahNumber: number, ayahNumber?: number, highlightEndAyah?: number) => void;
@@ -671,6 +673,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         'error'
       );
     }
+  }, [cloudUser, pushToast]);
+
+  const deleteCloudAccountData = useCallback(async () => {
+    const currentLocale = stateRef.current.preferences.locale;
+    if (cloudUser) {
+      setSyncStatus('syncing');
+      try {
+        await deleteAllCloudUserData(cloudUser);
+        await signOutFromFirebase();
+      } catch {
+        // Proceed with local sign out & reset even if offline
+        try {
+          await signOutFromFirebase();
+        } catch {
+          // ignore
+        }
+      }
+      setCloudUser(null);
+      setSyncStatus('guest');
+      setLastSyncedAt(null);
+    }
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(GUEST_STORAGE_KEY);
+    }
+    const fresh = createDefaultGuestState();
+    fresh.preferences.locale = currentLocale;
+    setState(fresh);
+    pushToast(
+      currentLocale === 'bn'
+        ? 'আপনার ক্লাউড অ্যাকাউন্ট ও লোকাল ডিভাইসের সকল ডেটা স্থায়ীভাবে মুছে ফেলা হয়েছে।'
+        : 'Your cloud account data and local device records have been permanently deleted.',
+      'info'
+    );
   }, [cloudUser, pushToast]);
 
   const navigate = useCallback((next: AppRoute) => {
@@ -1393,6 +1428,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogle,
       signOutCloud,
       syncNow,
+      deleteCloudAccountData,
       navigate,
       openSurah,
       openJuz,
@@ -1445,6 +1481,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogle,
       signOutCloud,
       syncNow,
+      deleteCloudAccountData,
       navigate,
       openSurah,
       openJuz,

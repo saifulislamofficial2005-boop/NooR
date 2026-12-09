@@ -151,7 +151,7 @@ export function AppShell({ children }: AppShellProps) {
             onClick={() => navigate({ tab: 'home' })}
             className="inline-flex items-center gap-2.5 text-base font-bold tracking-tight text-[var(--text-main)] whitespace-nowrap cursor-pointer"
           >
-            <NoorLogo size={32} />
+            <NoorLogo size={36} />
             <div className="flex flex-col text-left leading-none">
               <span className="font-display text-base font-bold tracking-tight">NOOR</span>
               <span className="mt-0.5 text-[10px] font-medium text-[var(--text-muted)]">
@@ -305,7 +305,7 @@ export function AppShell({ children }: AppShellProps) {
       </aside>
 
       {/* Main Application Frame */}
-      <div className="flex min-h-dvh flex-1 flex-col lg:pl-[248px]">
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col lg:pl-[248px]">
         {/* Single Compact 54px Native App Top Bar (with Back Arrow on Sub-Screens) */}
         <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
           <div className="mx-auto flex h-[54px] max-w-5xl items-center justify-between gap-2 px-3 sm:px-6">
@@ -325,7 +325,7 @@ export function AppShell({ children }: AppShellProps) {
                   onClick={() => navigate({ tab: 'home' })}
                   className="inline-flex min-h-[42px] items-center gap-2.5 text-base font-bold tracking-tight text-[var(--text-main)] whitespace-nowrap shrink-0 cursor-pointer lg:hidden"
                 >
-                  <NoorLogo size={30} />
+                  <NoorLogo size={34} />
                   <span className="font-display text-base font-bold">NOOR</span>
                 </button>
               )}
@@ -445,7 +445,7 @@ export function AppShell({ children }: AppShellProps) {
       {/* Mobile & Tablet Native Fixed 5-Tab Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/96 backdrop-blur-md pb-safe lg:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/98 shadow-[0_-4px_20px_rgba(11,61,50,0.08)] backdrop-blur-md pb-safe lg:hidden"
       >
         <div className="mx-auto grid h-[64px] max-w-2xl grid-cols-5 items-center px-1 sm:px-4">
           {navItems.map((item) => {

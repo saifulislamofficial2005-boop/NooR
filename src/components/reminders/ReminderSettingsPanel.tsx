@@ -339,7 +339,7 @@ export function ReminderSettingsPanel({ compact = false }: ReminderSettingsPanel
                     : 'Choose independently whether each prayer plays full Adhan or voice alert only.'}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() =>
@@ -347,7 +347,7 @@ export function ReminderSettingsPanel({ compact = false }: ReminderSettingsPanel
                       prayerAdhan: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true },
                     })
                   }
-                  className="rounded-lg bg-[var(--brand-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-primary)] cursor-pointer"
+                  className="min-h-[36px] rounded-lg bg-[var(--brand-soft)] px-3 py-1.5 text-[11px] font-semibold text-[var(--brand-primary)] cursor-pointer"
                 >
                   {locale === 'bn' ? 'সব ওয়াক্তে আযান চালু' : 'All Adhan ON'}
                 </button>
@@ -358,7 +358,7 @@ export function ReminderSettingsPanel({ compact = false }: ReminderSettingsPanel
                       prayerAdhan: { fajr: false, dhuhr: false, asr: false, maghrib: false, isha: false },
                     })
                   }
-                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] cursor-pointer"
+                  className="min-h-[36px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-semibold text-[var(--text-secondary)] cursor-pointer"
                 >
                   {locale === 'bn' ? 'সব আযান বন্ধ' : 'All Adhan OFF'}
                 </button>
@@ -395,7 +395,7 @@ export function ReminderSettingsPanel({ compact = false }: ReminderSettingsPanel
                             prayers: { ...r.prayers, [p.key]: !prayerOn },
                           });
                         }}
-                        className={`rounded-lg px-2 py-1 text-[10px] font-bold cursor-pointer ${
+                        className={`min-h-[36px] rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
                           prayerOn
                             ? 'bg-[var(--brand-primary)] text-white'
                             : 'bg-[var(--bg-canvas)] text-[var(--text-muted)] border border-[var(--border-subtle)]'
@@ -414,7 +414,7 @@ export function ReminderSettingsPanel({ compact = false }: ReminderSettingsPanel
                             prayerAdhan: { ...r.prayerAdhan, [p.key]: !adhanOn },
                           });
                         }}
-                        className={`mt-2.5 flex min-h-[32px] w-full items-center justify-center gap-1.5 rounded-lg border px-2 text-[11px] font-semibold transition-colors cursor-pointer ${
+                        className={`mt-2.5 flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-lg border px-2 text-[11px] font-semibold transition-colors cursor-pointer ${
                           adhanOn
                             ? 'border-[var(--brand-primary)]/40 bg-[var(--brand-soft)] text-[var(--brand-primary)]'
                             : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'

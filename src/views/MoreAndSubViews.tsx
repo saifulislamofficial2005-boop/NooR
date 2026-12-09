@@ -18,6 +18,7 @@ import {
   MoonStar,
   RefreshCw,
   Settings,
+  Share2,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -47,7 +48,37 @@ import {
 type MoreSub = NonNullable<Extract<AppRoute, { tab: 'more' }>['sub']>;
 
 export function MoreView() {
-  const { t, locale, navigate } = useApp();
+  const { t, locale, navigate, pushToast } = useApp();
+
+  const handleShareApp = async () => {
+    const shareData = {
+      title: 'NOOR (নূর) — The Islamic Companion',
+      text:
+        locale === 'bn'
+          ? 'নূর (NOOR) — সম্পূর্ণ কোরআন শরীফ, ৬৪ জেলার নামাজের সময়, আজান অ্যালার্ম, কিবলা, হাদিস, দোয়া, কাজা হিসাব ও হজ-ওমরাহ গাইড।'
+          : 'NOOR — Complete Quran Sharif, Prayer Times, Adhan Alarms, Qibla, Verified Hadith, Duas, Qaza Tracker & Hajj/Umrah Guide.',
+      url: window.location.origin,
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+        return;
+      }
+    } catch {
+      // Fall through to clipboard copy if user cancels or share unavailable
+    }
+    try {
+      await navigator.clipboard.writeText(window.location.origin);
+      pushToast(
+        locale === 'bn'
+          ? 'অ্যাপের লিংক কপি হয়েছে! পরিবারের সাথে শেয়ার করুন।'
+          : 'App link copied! Share NOOR with family and friends.',
+        'success'
+      );
+    } catch {
+      pushToast(window.location.origin, 'info');
+    }
+  };
 
   const worshipTools: Array<{
     sub: MoreSub;
@@ -220,6 +251,25 @@ export function MoreView() {
   return (
     <div className="space-y-8">
       <PageHeader title={t.more.title} subtitle={t.more.subtitle} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <PWAInstallButton variant="card" />
+        <SurfaceCard className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-[var(--text-main)]">
+              {locale === 'bn' ? 'সাদাকাহ জারিয়াহ হিসেবে শেয়ার করুন' : 'Share NOOR with Family'}
+            </div>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              {locale === 'bn'
+                ? 'পরিবার ও বন্ধুদের সাথে এই ফ্রি ইসলামিক অ্যাপটি শেয়ার করুন।'
+                : 'Invite loved ones to read Quran and track daily prayers.'}
+            </p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => void handleShareApp()}>
+            <Share2 className="h-4 w-4" aria-hidden="true" />
+            <span>{locale === 'bn' ? 'শেয়ার' : 'Share'}</span>
+          </Button>
+        </SurfaceCard>
+      </div>
       {renderGroup(t.more.worshipToolsTitle, worshipTools)}
       {renderGroup(t.more.libraryToolsTitle, libraryTools)}
       {renderGroup(t.more.appFoundationTitle, accountTools)}
@@ -461,6 +511,7 @@ export function SettingsView() {
     signInWithGoogle,
     signOutCloud,
     syncNow,
+    deleteCloudAccountData,
     navigate,
     setLocale,
     setTheme,
@@ -473,6 +524,7 @@ export function SettingsView() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [confirmDeleteCloudOpen, setConfirmDeleteCloudOpen] = useState(false);
   const [cacheStats, setCacheStats] = useState<{
     cachedSurahs: number;
     totalEntries: number;
@@ -947,30 +999,97 @@ export function SettingsView() {
         </div>
       </SurfaceCard>
 
-      {/* Free-Tier & Privacy Notice */}
-      <SurfaceCard>
-        <h2 className="text-base font-semibold text-[var(--text-main)]">
-          {t.settings.freeTierTitle}
-        </h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
-          {t.settings.freeTierBody}
-        </p>
+      {/* Play Store & Apple App Store Privacy Policy, Permissions & Data Safety */}
+      <SurfaceCard className="space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand-primary)]">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-[var(--text-main)]">
+              {locale === 'bn'
+                ? 'প্রাইভেসি পলিসি, অ্যাপ পারমিশন ও ডেটা সুরক্ষা'
+                : 'Privacy Policy, App Permissions & Data Safety'}
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
+              {t.settings.freeTierBody}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+            <div className="text-xs font-semibold text-[var(--text-main)]">
+              {locale === 'bn' ? '১. লোকেশন (GPS / ৬৪ জেলা)' : '1. Location (GPS / 64 Districts)'}
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+              {locale === 'bn'
+                ? 'শুধুমাত্র আপনার এলাকার সঠিক নামাজের সময়, কিবলা কম্পাস ও কাছাকাছি মসজিদ দেখানোর জন্য ব্যবহৃত হয়।'
+                : 'Used strictly to compute accurate local prayer times, Qibla bearing, and nearby mosques.'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+            <div className="text-xs font-semibold text-[var(--text-main)]">
+              {locale === 'bn' ? '২. মাইক্রোফোন (ভয়েস প্র্যাকটিস)' : '2. Microphone (Voice Practice)'}
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+              {locale === 'bn'
+                ? 'কায়দা ও সূরা উচ্চারণ অনুশীলনের সময় ১০০% আপনার ডিভাইসে কাজ করে; কোনো অডিও সার্ভারে সংরক্ষিত হয় না।'
+                : 'Processed 100% on-device for Qaida and Surah recitation practice; voice audio is never stored.'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+            <div className="text-xs font-semibold text-[var(--text-main)]">
+              {locale === 'bn' ? '৩. অডিও ও রিমাইন্ডার অ্যালার্ম' : '3. Audio & Adhan Reminders'}
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+              {locale === 'bn'
+                ? '৫ ওয়াক্তের কণ্ঠের আজান, নফল রিংটোন এবং সেহরি ও ইফতারের ভয়েস অ্যালার্ম আপনার ফোনেই চলে।'
+                : 'Delivers 5-Waqt Adhan alerts, Nafl prayer chimes, and Sehri/Iftar alarms locally on your device.'}
+            </p>
+          </div>
+        </div>
       </SurfaceCard>
 
-      {/* Clear Local Data */}
-      <SurfaceCard className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-base font-semibold text-[var(--status-error)]">
-            {t.settings.clearDataTitle}
-          </h2>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            {t.settings.clearDataDesc}
-          </p>
+      {/* Clear Local Data & In-App Cloud Account Deletion (App Store 5.1.1(v) & Play Store Policy) */}
+      <SurfaceCard className="space-y-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--status-error)]">
+              {t.settings.clearDataTitle}
+            </h2>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+              {t.settings.clearDataDesc}
+            </p>
+          </div>
+          <Button variant="danger" size="sm" onClick={() => setConfirmClearOpen(true)}>
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            <span>{t.settings.clearDataButton}</span>
+          </Button>
         </div>
-        <Button variant="danger" size="sm" onClick={() => setConfirmClearOpen(true)}>
-          <Trash2 className="h-4 w-4" aria-hidden="true" />
-          <span>{t.settings.clearDataButton}</span>
-        </Button>
+
+        {cloudUser && (
+          <div className="flex flex-col gap-4 border-t border-[var(--border-subtle)] pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--status-error)]">
+                {locale === 'bn'
+                  ? 'ক্লাউড অ্যাকাউন্ট ও সকল ক্লাউড ডেটা স্থায়ীভাবে মুছুন'
+                  : 'Delete Cloud Account Data Permanently'}
+              </h3>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                {locale === 'bn'
+                  ? 'আপনার Google অ্যাকাউন্টের সাথে যুক্ত সকল ক্লাউড ব্যাকআপ, নামাজ ও কাজা রেকর্ড স্থায়ীভাবে মুছে যাবে এবং অ্যাকাউন্ট সাইন আউট হবে।'
+                  : 'Permanently erases all cloud-synced prayer logs, Qaza ledger, bookmarks, and profile data from our servers and signs you out.'}
+              </p>
+            </div>
+            <Button variant="danger" size="sm" onClick={() => setConfirmDeleteCloudOpen(true)}>
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {locale === 'bn' ? 'ক্লাউড অ্যাকাউন্ট ডেটা মুছুন' : 'Delete Cloud Account Data'}
+              </span>
+            </Button>
+          </div>
+        )}
       </SurfaceCard>
 
       <ConfirmDialog
@@ -983,6 +1102,27 @@ export function SettingsView() {
         onConfirm={() => {
           clearAllGuestData();
           setConfirmClearOpen(false);
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteCloudOpen}
+        title={
+          locale === 'bn'
+            ? 'ক্লাউড অ্যাকাউন্ট ও ডেটা স্থায়ীভাবে মুছে ফেলবেন?'
+            : 'Permanently delete your cloud account data?'
+        }
+        body={
+          locale === 'bn'
+            ? 'এটি নিশ্চিত করলে আপনার ক্লাউড প্রোফাইল, নামাজের ডায়েরি, কাজা হিসাব ও বুকমার্ক সার্ভার ও ডিভাইস থেকে স্থায়ীভাবে মুছে যাবে।'
+            : 'This will permanently delete all your cloud-synced prayer logs, Qaza records, bookmarks, and account profile from the server and reset local data.'
+        }
+        confirmLabel={locale === 'bn' ? 'স্থায়ীভাবে মুছুন' : 'Delete Permanently'}
+        cancelLabel={t.common.cancel}
+        onCancel={() => setConfirmDeleteCloudOpen(false)}
+        onConfirm={() => {
+          setConfirmDeleteCloudOpen(false);
+          void deleteCloudAccountData();
         }}
       />
     </div>
