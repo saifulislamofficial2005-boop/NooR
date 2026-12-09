@@ -34,6 +34,7 @@ export function QuranView() {
     openJuz,
     openMushafPage,
     openQuranTab,
+    updatePreferences,
     removeBookmark,
     pushToast,
   } = useApp();
@@ -72,6 +73,7 @@ export function QuranView() {
       openSurah={openSurah}
       openJuz={openJuz}
       openMushafPage={openMushafPage}
+      updatePreferences={updatePreferences}
       removeBookmark={removeBookmark}
       pushToast={pushToast}
     />
@@ -86,6 +88,7 @@ interface QuranHubProps {
   openSurah: ReturnType<typeof useApp>['openSurah'];
   openJuz: ReturnType<typeof useApp>['openJuz'];
   openMushafPage: ReturnType<typeof useApp>['openMushafPage'];
+  updatePreferences: ReturnType<typeof useApp>['updatePreferences'];
   removeBookmark: ReturnType<typeof useApp>['removeBookmark'];
   pushToast: ReturnType<typeof useApp>['pushToast'];
 }
@@ -98,6 +101,7 @@ function QuranHubWorkspace({
   openSurah,
   openJuz,
   openMushafPage,
+  updatePreferences,
   removeBookmark,
   pushToast,
 }: QuranHubProps) {
@@ -315,6 +319,112 @@ function QuranHubWorkspace({
             </button>
           </div>
         )}
+        {/* 4-Mode Quick Reading Launcher for Non-Arabic & Hafezi Readers */}
+        <div className="border-t border-[var(--border-subtle)] pt-3">
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span className="font-semibold text-[var(--text-main)]">
+              {locale === 'bn'
+                ? 'আপনার পছন্দমতো কুরআন পড়ার ধরন বেছে নিন'
+                : 'Choose Your Preferred Quran Reading Mode'}
+            </span>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              {locale === 'bn' ? 'আরবি না জানলেও পড়ুন' : 'Arabic optional'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {(
+              [
+                {
+                  id: 'bn_pron_tr',
+                  titleBn: 'বাংলা উচ্চারণ + অর্থ',
+                  titleEn: 'Bangla Pronunciation + Meaning',
+                  descBn: 'যারা আরবি পড়তে পারেন না',
+                  descEn: 'For non-Arabic readers',
+                  apply: () => {
+                    updatePreferences({
+                      mushafLayout: 'cards',
+                      readingMode: 'translation_focus',
+                      showQuranArabic: false,
+                      showQuranBanglaPronunciation: true,
+                      showQuranLatinTransliteration: false,
+                      showQuranBanglaTranslation: true,
+                      showSecondaryEnglish: false,
+                    });
+                    openSurah(state.lastRead?.surahNumber ?? 1, state.lastRead?.ayahNumber);
+                  },
+                },
+                {
+                  id: 'bn_en_only',
+                  titleBn: 'শুধু বাংলা ও ইংরেজি অর্থ',
+                  titleEn: 'Bangla & English Meaning Only',
+                  descBn: 'অর্থ বুঝে পূর্ণ কুরআন পাঠ',
+                  descEn: 'Pure translation study',
+                  apply: () => {
+                    updatePreferences({
+                      mushafLayout: 'cards',
+                      readingMode: 'translation_focus',
+                      showQuranArabic: false,
+                      showQuranBanglaPronunciation: false,
+                      showQuranLatinTransliteration: false,
+                      showQuranBanglaTranslation: true,
+                      showSecondaryEnglish: true,
+                    });
+                    openSurah(state.lastRead?.surahNumber ?? 1, state.lastRead?.ayahNumber);
+                  },
+                },
+                {
+                  id: 'all_layers',
+                  titleBn: 'আরবি + উচ্চারণ + অর্থ',
+                  titleEn: 'Arabic + Pronunciation + Meaning',
+                  descBn: 'সব স্তর একসাথে দেখুন',
+                  descEn: 'Complete 3-layer study view',
+                  apply: () => {
+                    updatePreferences({
+                      mushafLayout: 'cards',
+                      readingMode: 'arabic_translation',
+                      showQuranArabic: true,
+                      showQuranBanglaPronunciation: true,
+                      showQuranLatinTransliteration: false,
+                      showQuranBanglaTranslation: true,
+                      showSecondaryEnglish: false,
+                    });
+                    openSurah(state.lastRead?.surahNumber ?? 1, state.lastRead?.ayahNumber);
+                  },
+                },
+                {
+                  id: 'noorani_mushaf',
+                  titleBn: 'নূরানী হাফিজি মুসহাফ',
+                  titleEn: 'Noorani Hafezi Mushaf',
+                  descBn: '১৫-লাইন ছাপা পাতার অভিজ্ঞতা',
+                  descEn: '15-line printed page view',
+                  apply: () => {
+                    updatePreferences({
+                      mushafLayout: 'noorani_ruled',
+                      quranScriptStyle: 'noorani_hafezi',
+                      readingMode: 'arabic_only',
+                      showQuranArabic: true,
+                    });
+                    openMushafPage(state.lastRead?.page ?? 1);
+                  },
+                },
+              ] as const
+            ).map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={preset.apply}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5 text-left transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-soft)]/60 cursor-pointer"
+              >
+                <div className="text-xs font-semibold text-[var(--text-main)]">
+                  {locale === 'bn' ? preset.titleBn : preset.titleEn}
+                </div>
+                <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                  {locale === 'bn' ? preset.descBn : preset.descEn}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
       </SurfaceCard>
 
       {/* 5-Tab Application Sub-Navigation */}

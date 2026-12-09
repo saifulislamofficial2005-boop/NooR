@@ -355,6 +355,107 @@ export function createApp() {
     }
   });
 
+  // Verified Authentic Adhan Audio Proxy (Strict Allowlisted Muezzin Sources)
+  const VERIFIED_ADHAN_SOURCES: Record<
+    string,
+    { id: string; nameBn: string; nameEn: string; urls: string[] }
+  > = {
+    makkah: {
+      id: 'makkah',
+      nameBn: 'মক্কা শরীফ (মসজিদুল হারাম)',
+      nameEn: 'Makkah (Masjid al-Haram)',
+      urls: [
+        'https://cdn.aladhan.com/audio/adhans/a1.mp3',
+        'https://www.islamcan.com/audio/adhan/azan1.mp3',
+      ],
+    },
+    madinah: {
+      id: 'madinah',
+      nameBn: 'মদিনা শরীফ (মসজিদে নববী)',
+      nameEn: 'Madinah (Masjid an-Nabawi)',
+      urls: [
+        'https://cdn.aladhan.com/audio/adhans/a2.mp3',
+        'https://www.islamcan.com/audio/adhan/azan2.mp3',
+      ],
+    },
+    alafasy: {
+      id: 'alafasy',
+      nameBn: 'শাইখ মিশারী রাশিদ আল-আফাসী',
+      nameEn: 'Sheikh Mishary Rashid Alafasy',
+      urls: [
+        'https://cdn.aladhan.com/audio/adhans/a4.mp3',
+        'https://www.islamcan.com/audio/adhan/azan3.mp3',
+      ],
+    },
+  };
+
+  app.get('/api/audio/adhans', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.json({
+      adhans: Object.values(VERIFIED_ADHAN_SOURCES).map(({ id, nameBn, nameEn }) => ({
+        id,
+        nameBn,
+        nameEn,
+      })),
+    });
+  });
+
+  app.get('/api/audio/adhan/:muezzin', async (req: Request, res: Response) => {
+    const muezzinId = String(req.params.muezzin ?? '').toLowerCase();
+    const entry = VERIFIED_ADHAN_SOURCES[muezzinId];
+    if (!entry) {
+      res.status(400).json({
+        code: 'INVALID_MUEZZIN',
+        message: 'Unknown Adhan muezzin. Allowed: makkah, madinah, alafasy.',
+      });
+      return;
+    }
+
+    const upstreamHeaders: Record<string, string> = {
+      'User-Agent': 'NOOR-Islamic-Companion/1.0',
+    };
+    const rangeHeader = req.headers.range;
+    if (typeof rangeHeader === 'string' && /^bytes=\d*-\d*$/i.test(rangeHeader.trim())) {
+      upstreamHeaders.Range = rangeHeader.trim();
+    }
+
+    for (const url of entry.urls) {
+      try {
+        const upstream = await fetch(url, {
+          headers: upstreamHeaders,
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!upstream.ok && upstream.status !== 206) continue;
+
+        const rawType = (upstream.headers.get('content-type') || 'audio/mpeg').toLowerCase();
+        const safeContentType =
+          rawType.startsWith('audio/') || rawType.startsWith('application/octet-stream')
+            ? rawType
+            : 'audio/mpeg';
+        const contentLength = upstream.headers.get('content-length');
+        const contentRange = upstream.headers.get('content-range');
+
+        res.status(upstream.status);
+        res.setHeader('Content-Type', safeContentType);
+        res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
+        res.setHeader('Cache-Control', 'public, max-age=604800');
+        if (contentLength) res.setHeader('Content-Length', contentLength);
+        if (contentRange) res.setHeader('Content-Range', contentRange);
+
+        const arrayBuffer = await upstream.arrayBuffer();
+        res.send(Buffer.from(arrayBuffer));
+        return;
+      } catch {
+        // Try next allowlisted source
+      }
+    }
+
+    res.status(502).json({
+      code: 'ADHAN_AUDIO_UNAVAILABLE',
+      message: 'Authentic Adhan audio could not be retrieved right now.',
+    });
+  });
+
   // Nearby mosques & Islamic centers lookup
   app.post('/api/maps/mosques', async (req: Request, res: Response) => {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';

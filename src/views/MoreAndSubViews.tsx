@@ -9,7 +9,6 @@ import {
   CloudDownload,
   Compass,
   Download,
-  FileCheck2,
   GraduationCap,
   HeartHandshake,
   ListChecks,
@@ -17,7 +16,6 @@ import {
   LogOut,
   MapPin,
   MoonStar,
-  Palette,
   RefreshCw,
   Settings,
   ShieldCheck,
@@ -36,6 +34,8 @@ import {
   prefetchSurahsForOffline,
 } from '../state/quranOfflineCache';
 import { PWAInstallButton } from '../components/pwa/PWAInstallButton';
+import { ReminderSettingsPanel } from '../components/reminders/ReminderSettingsPanel';
+import { ThemeBuilderCard } from '../components/settings/ThemeBuilderCard';
 import {
   Button,
   ConfirmDialog,
@@ -72,6 +72,18 @@ export function MoreView() {
           ? 'অজু-গোসল, ৫ ওয়াক্তের রাকাত, ধাপে ধাপে নামাজ, সাহু সিজদা, বিতর-তাহাজ্জুদ-ঈদ ও জানাজার নিয়ম।'
           : 'Wudu, 5-waqt rakats, step-by-step Salah, Sahu Sijda, Witr, Tahajjud, Eid, Istikhara & Janazah.',
       icon: ListChecks,
+    },
+    {
+      sub: 'hajj',
+      title:
+        locale === 'bn'
+          ? 'সম্পূর্ণ হজ, ওমরাহ ও মক্কা-মদিনা গাইড'
+          : 'Complete Hajj, Umrah & Makkah-Madinah Guide',
+      desc:
+        locale === 'bn'
+          ? 'এয়ারপোর্ট থেকে মিকাত, ইহরাম, তাওয়াফ-সাঈ কাউন্টার, হজের ৫ দিনের রুট, নবীজির রওজা ও আলাদা বাজেট হিসাব।'
+          : 'Airport-to-Miqat Ihram, live Tawaf/Sa‘i counters, 5-day Hajj route, Prophet’s Rawdah, Ziyarah & budgets.',
+      icon: MapPin,
     },
     {
       sub: 'qibla',
@@ -219,7 +231,6 @@ export function ProvenanceView() {
   const { t, locale, navigate } = useApp();
   const [records, setRecords] = useState<readonly ProvenanceRecord[]>(CONTENT_PROVENANCE_REGISTRY);
   const [loading, setLoading] = useState(true);
-  const [sourceNote, setSourceNote] = useState<'server' | 'local'>('local');
 
   useEffect(() => {
     let active = true;
@@ -229,11 +240,10 @@ export function ProvenanceView() {
         if (!active) return;
         if (data && Array.isArray(data.records)) {
           setRecords(data.records);
-          setSourceNote('server');
         }
       })
       .catch(() => {
-        if (active) setSourceNote('local');
+        // Fallback to local verified catalog
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -706,12 +716,25 @@ export function SettingsView() {
             type="text"
             maxLength={80}
             value={state.preferences.savedCity}
-            onChange={(e) => updatePreferences({ savedCity: e.target.value })}
+            onChange={(e) =>
+              updatePreferences({
+                savedCity: e.target.value,
+                savedLat: undefined,
+                savedLng: undefined,
+                savedUtcOffset: undefined,
+              })
+            }
             placeholder={t.settings.savedCityPlaceholder}
             className="min-h-[44px] w-full max-w-md rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[var(--brand-primary)] focus:outline-none"
           />
         </div>
       </SurfaceCard>
+
+      {/* Personal Color & Theme Builder */}
+      <ThemeBuilderCard />
+
+      {/* Prayer, Adhan, Quran & Dua Reminders */}
+      <ReminderSettingsPanel />
 
       {/* Quran Script & Reading Layout (Noorani Hafezi vs Indo-Pak vs Uthmani) */}
       <SurfaceCard className="space-y-4">

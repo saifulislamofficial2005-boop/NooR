@@ -1,100 +1,89 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   BookOpen,
-  Calculator,
   Calendar,
   CheckCircle2,
   Clock,
-  Minus,
-  Plus,
+  RefreshCw,
   Sparkles,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
-  ALL_TRACKED_WAQTS,
-  computeSalatAndQazaSummary,
-} from '../../shared/ibadahStats';
-import {
+  calculateDetailedQaza,
+  computeDiaryLoggedPrayerCounts,
   QAZA_FIQH_GUIDANCE,
-  computeLifetimeQaza,
-  computeQazaRecoveryPlan,
+  type QazaCalculationMode,
 } from '../../shared/qazaCalculator';
 import type { SalatWaqt } from '../../shared/validation';
 import { getTodayDateKey } from '../../state/guestStore';
 import { Button, SurfaceCard } from '../ui/Primitives';
 
-const WAQT_LABELS: Record<
-  SalatWaqt,
-  { bn: string; en: string; rakatBn: string; rakatEn: string }
-> = {
-  fajr: { bn: 'ফজর', en: 'Fajr', rakatBn: '২ রাকাত ফরজ', rakatEn: '2 Fard' },
-  dhuhr: { bn: 'যোহর', en: 'Dhuhr', rakatBn: '৪ রাকাত ফরজ', rakatEn: '4 Fard' },
-  asr: { bn: 'আসর', en: 'Asr', rakatBn: '৪ রাকাত ফরজ', rakatEn: '4 Fard' },
-  maghrib: { bn: 'মাগরিব', en: 'Maghrib', rakatBn: '৩ রাকাত ফরজ', rakatEn: '3 Fard' },
-  isha: { bn: 'এশা', en: 'Isha', rakatBn: '৪ রাকাত ফরজ', rakatEn: '4 Fard' },
-  witr: { bn: 'বিতর', en: 'Witr', rakatBn: '৩ রাকাত ওয়াজিব', rakatEn: '3 Wajib' },
-};
+const WAQTS: Array<{ key: SalatWaqt; bn: string; en: string }> = [
+  { key: 'fajr', bn: 'ফজর', en: 'Fajr' },
+  { key: 'dhuhr', bn: 'যোহর', en: 'Dhuhr' },
+  { key: 'asr', bn: 'আসর', en: 'Asr' },
+  { key: 'maghrib', bn: 'মাগরিব', en: 'Maghrib' },
+  { key: 'isha', bn: 'এশা', en: 'Isha' },
+  { key: 'witr', bn: 'বিতর', en: 'Witr' },
+];
 
-interface QazaCalculatorSectionProps {
-  onJumpToDateLogger: (dateKey: string) => void;
-}
-
-export function QazaCalculatorSection({
-  onJumpToDateLogger,
-}: QazaCalculatorSectionProps) {
-  const {
-    locale,
-    state,
-    updateQazaLedger,
-    applyDetailedQazaCalculation,
-    repayQazaPrayer,
-    pushToast,
-  } = useApp();
-
+export function QazaCalculatorSection() {
+  const { locale, state, applyDetailedQazaCalculation, pushToast } = useApp();
   const today = getTodayDateKey();
-  const isBn = locale === 'bn';
-  const numLoc = isBn ? 'bn-BD' : 'en-US';
+  const currentYear = Number(today.slice(0, 4)) || new Date().getFullYear();
+  const ledger = state.qazaLedger;
 
-  const [calcMode, setCalcMode] = useState<'birth_year' | 'date_range'>(
-    state.qazaLedger.obligationStartDate && !state.qazaLedger.birthYear
-      ? 'date_range'
-      : 'birth_year'
+  const [mode, setMode] = useState<QazaCalculationMode>(
+    ledger.birthDate ? 'birth_date' : 'birth_date'
   );
-  const [birthYear, setBirthYear] = useState<string>(
-    String(state.qazaLedger.birthYear ?? 2000)
+  const [birthDate, setBirthDate] = useState<string>(
+    ledger.birthDate ?? `${ledger.birthYear ?? 1998}-01-01`
   );
-  const [balighAge, setBalighAge] = useState<string>(
-    String(state.qazaLedger.balighAge ?? 13)
-  );
+  const [birthYear, setBirthYear] = useState<string>(String(ledger.birthYear ?? 1998));
+  const [balighAge, setBalighAge] = useState<string>(String(ledger.balighAge ?? 14));
   const [startDate, setStartDate] = useState<string>(
-    state.qazaLedger.obligationStartDate ?? '2015-01-01'
+    ledger.obligationStartDate ?? `${(ledger.birthYear ?? 1998) + (ledger.balighAge ?? 14)}-01-01`
   );
   const [endDate, setEndDate] = useState<string>(today);
   const [exemptDaysPerMonth, setExemptDaysPerMonth] = useState<string>(
-    String(state.qazaLedger.exemptDaysPerMonth ?? 0)
+    String(ledger.exemptDaysPerMonth ?? 0)
   );
   const [includeWitr, setIncludeWitr] = useState<boolean>(true);
-  const [alreadyPrayed, setAlreadyPrayed] = useState<Record<SalatWaqt, string>>({
-    fajr: '0',
-    dhuhr: '0',
-    asr: '0',
-    maghrib: '0',
-    isha: '0',
-    witr: '0',
-  });
-  const [dailyPace, setDailyPace] = useState<number>(
-    state.qazaLedger.dailyQazaTarget ?? 5
-  );
-  const [specificDateToLog, setSpecificDateToLog] = useState<string>(today);
+  const [dailyTarget, setDailyTarget] = useState<string>(String(ledger.dailyQazaTarget ?? 6));
 
-  const previewResult = useMemo(
+  const diaryLoggedCounts = useMemo(
+    () => computeDiaryLoggedPrayerCounts(state.dailyIbadah),
+    [state.dailyIbadah]
+  );
+  const totalDiaryLogged =
+    diaryLoggedCounts.fajr +
+    diaryLoggedCounts.dhuhr +
+    diaryLoggedCounts.asr +
+    diaryLoggedCounts.maghrib +
+    diaryLoggedCounts.isha +
+    diaryLoggedCounts.witr;
+
+  const [alreadyPrayed, setAlreadyPrayed] = useState<Record<SalatWaqt, string>>({
+    fajr: String(diaryLoggedCounts.fajr || 0),
+    dhuhr: String(diaryLoggedCounts.dhuhr || 0),
+    asr: String(diaryLoggedCounts.asr || 0),
+    maghrib: String(diaryLoggedCounts.maghrib || 0),
+    isha: String(diaryLoggedCounts.isha || 0),
+    witr: String(diaryLoggedCounts.witr || 0),
+  });
+
+  const [showGuidance, setShowGuidance] = useState<boolean>(true);
+
+  const calculation = useMemo(
     () =>
-      computeLifetimeQaza({
-        mode: calcMode,
-        birthYear: Number(birthYear) || 2000,
-        balighAge: Number(balighAge) || 13,
+      calculateDetailedQaza({
+        mode,
+        birthDate,
+        birthYear: Number(birthYear) || 1998,
+        balighAge: Number(balighAge) || 14,
         startDate,
-        endDate,
+        endDate: endDate || today,
         exemptDaysPerMonth: Number(exemptDaysPerMonth) || 0,
         includeWitr,
         alreadyPrayed: {
@@ -105,592 +94,559 @@ export function QazaCalculatorSection({
           isha: Number(alreadyPrayed.isha) || 0,
           witr: Number(alreadyPrayed.witr) || 0,
         },
+        dailyQazaTarget: Number(dailyTarget) || 6,
       }),
     [
-      calcMode,
+      mode,
+      birthDate,
       birthYear,
       balighAge,
       startDate,
       endDate,
+      today,
       exemptDaysPerMonth,
       includeWitr,
       alreadyPrayed,
+      dailyTarget,
     ]
   );
 
-  const salatSummary = useMemo(
-    () => computeSalatAndQazaSummary(state.dailyIbadah, state.qazaLedger, today),
-    [state.dailyIbadah, state.qazaLedger, today]
-  );
-
-  const recoveryPlan = useMemo(
-    () => computeQazaRecoveryPlan(salatSummary.qazaTotalRemaining, dailyPace),
-    [salatSummary.qazaTotalRemaining, dailyPace]
-  );
-
-  const applyPrayedPercentage = (pct: number) => {
-    const days = previewResult.effectiveObligatedDays;
-    const count = Math.round((days * pct) / 100);
+  const applyPercentagePrayed = (pct: number) => {
+    const val = String(Math.round((calculation.obligatedDays * pct) / 100));
     setAlreadyPrayed({
-      fajr: String(count),
-      dhuhr: String(count),
-      asr: String(count),
-      maghrib: String(count),
-      isha: String(count),
-      witr: includeWitr ? String(count) : '0',
+      fajr: val,
+      dhuhr: val,
+      asr: val,
+      maghrib: val,
+      isha: val,
+      witr: includeWitr ? val : '0',
     });
   };
 
-  const handleSaveCalculation = (e: React.FormEvent) => {
-    e.preventDefault();
-    applyDetailedQazaCalculation(previewResult, {
-      birthYear: calcMode === 'birth_year' ? Number(birthYear) || 2000 : undefined,
-      balighAge: calcMode === 'birth_year' ? Number(balighAge) || 13 : undefined,
-      exemptDaysPerMonth: Number(exemptDaysPerMonth) || 0,
-      dailyQazaTarget: dailyPace,
+  const syncFromDiary = () => {
+    setAlreadyPrayed({
+      fajr: String(diaryLoggedCounts.fajr),
+      dhuhr: String(diaryLoggedCounts.dhuhr),
+      asr: String(diaryLoggedCounts.asr),
+      maghrib: String(diaryLoggedCounts.maghrib),
+      isha: String(diaryLoggedCounts.isha),
+      witr: String(diaryLoggedCounts.witr),
     });
     pushToast(
-      isBn
-        ? `হিসাব সংরক্ষিত হয়েছে — মোট ${previewResult.totalRemainingPrayers.toLocaleString('bn-BD')} ওয়াক্ত কাজা বোর্ডে যুক্ত হয়েছে।`
-        : `Saved — ${previewResult.totalRemainingPrayers.toLocaleString('en-US')} remaining Qaza prayers updated on your board.`,
+      locale === 'bn'
+        ? `আপনার দৈনিক ডায়েরি থেকে মোট ${totalDiaryLogged} ওয়াক্ত পড়া নামাজ যুক্ত হয়েছে।`
+        : `Loaded ${totalDiaryLogged} logged prayers from your Daily Diary.`,
+      'info'
+    );
+  };
+
+  const handleSaveToLedger = () => {
+    const derivedBirthYear =
+      mode === 'birth_date' && /^\d{4}-/.test(birthDate)
+        ? Number(birthDate.slice(0, 4))
+        : Number(birthYear) || undefined;
+
+    applyDetailedQazaCalculation(calculation, {
+      birthDate: mode === 'birth_date' ? birthDate : undefined,
+      birthYear: mode === 'date_range' ? undefined : derivedBirthYear,
+      balighAge: mode === 'date_range' ? undefined : Number(balighAge) || 14,
+      exemptDaysPerMonth: Number(exemptDaysPerMonth) || 0,
+      dailyQazaTarget: Number(dailyTarget) || 6,
+    });
+    pushToast(
+      locale === 'bn'
+        ? `আলহামদুলিল্লাহ! মোট ${calculation.totalRemainingWaqts.toLocaleString('bn-BD')} ওয়াক্ত কাজা নামাজ আপনার খতিয়ানে সংরক্ষিত হয়েছে।`
+        : `Saved ${calculation.totalRemainingWaqts.toLocaleString()} remaining Qaza prayers to your ledger.`,
       'success'
     );
   };
 
   return (
-    <div className="space-y-6">
-      {/* 1. COMPLETE LIFETIME QAZA CALCULATOR (Birth Year / Date Range + Already Prayed) */}
+    <div className="space-y-5">
       <SurfaceCard className="space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-[var(--text-main)]">
-              {isBn
-                ? 'পূর্ণাঙ্গ জীবনের কাজা নামাজ (কাজা-ই-উমরি) ক্যালকুলেটর'
-                : 'Complete Lifetime Qaza Namaz Calculator'}
+            <h2 className="text-base font-bold text-[var(--text-main)]">
+              {locale === 'bn'
+                ? 'পূর্ণাঙ্গ কাজা নামাজ ক্যালকুলেটর (জন্ম তারিখ, সাল ও ডেট অনুযায়ী)'
+                : 'Complete Qaza Calculator (By Exact DOB, Birth Year, or Date Range)'}
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-              {isBn
-                ? 'আপনার জন্ম সাল ও বালেগ হওয়ার বয়স অথবা নির্দিষ্ট তারিখ দিন, এরপর কোন ওয়াক্ত কতটা পড়েছেন তা বিয়োগ করে নিখুঁত কাজা হিসাব বের করুন।'
-                : 'Enter your birth year & puberty age or exact obligation dates, then deduct prayers already offered per waqt for an accurate Qaza ledger.'}
+              {locale === 'bn'
+                ? 'আপনার সঠিক জন্ম তারিখ বা জন্ম সাল ও বালেগ হওয়ার বয়স দিন — অ্যাপ নিজে থেকেই আজ পর্যন্ত মোট ফরজ দিন বের করবে। তারপর যে ওয়াক্ত যতটি পড়েছেন তা বাদ দিয়ে নিখুঁত বাকি কাজা ও পরিশোধের রোডম্যাপ তৈরি করে দেবে।'
+                : 'Enter your exact Date of Birth or Birth Year + puberty age to compute exact obligated days up to today, deduct prayers you already offered per waqt, and build a realistic repayment plan.'}
             </p>
           </div>
         </div>
 
-        {/* Mode Selector */}
-        <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
+        {/* 3 Mode Selector */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <button
             type="button"
-            onClick={() => setCalcMode('birth_year')}
-            className={`min-h-[38px] rounded-lg px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
-              calcMode === 'birth_year'
-                ? 'bg-[var(--brand-primary)] text-white'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-main)]'
+            onClick={() => setMode('birth_date')}
+            className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+              mode === 'birth_date'
+                ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-main)]'
             }`}
           >
-            {isBn ? 'জন্ম সাল ও বয়স দিয়ে' : 'By Birth Year & Age'}
+            {locale === 'bn' ? 'জন্ম তারিখ (দিন-মাস-সাল)' : 'Exact Date of Birth'}
           </button>
           <button
             type="button"
-            onClick={() => setCalcMode('date_range')}
-            className={`min-h-[38px] rounded-lg px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
-              calcMode === 'date_range'
-                ? 'bg-[var(--brand-primary)] text-white'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-main)]'
+            onClick={() => setMode('birth_year')}
+            className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+              mode === 'birth_year'
+                ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-main)]'
             }`}
           >
-            {isBn ? 'নির্দিষ্ট তারিখ দিয়ে' : 'By Exact Dates'}
+            {locale === 'bn' ? 'শুধু জন্ম সাল ও বালেগ বয়স' : 'Birth Year & Baligh Age'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('date_range')}
+            className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+              mode === 'date_range'
+                ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-main)]'
+            }`}
+          >
+            {locale === 'bn' ? 'নির্দিষ্ট তারিখ থেকে তারিখ' : 'Custom Date Range'}
           </button>
         </div>
 
-        <form onSubmit={handleSaveCalculation} className="space-y-5">
-          {calcMode === 'birth_year' ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label
-                  htmlFor="qaza-birth-year"
-                  className="mb-1 block text-xs font-medium text-[var(--text-main)]"
-                >
-                  {isBn ? 'জন্ম সাল (Birth Year)' : 'Birth Year'}
-                </label>
+        {/* Date / Birth Inputs */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {mode === 'birth_date' && (
+            <>
+              <label className="block">
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                  {locale === 'bn' ? 'আপনার জন্ম তারিখ (জন্মের ডেট)' : 'Your Date of Birth'}
+                </span>
                 <input
-                  id="qaza-birth-year"
-                  type="number"
-                  min={1930}
-                  max={2026}
-                  value={birthYear}
-                  onChange={(e) => setBirthYear(e.target.value)}
-                  className="tabular-nums min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-main)]"
+                  type="date"
+                  max={today}
+                  value={birthDate}
+                  onChange={(e) => setBirthDate(e.target.value)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm font-semibold text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
                 />
-              </div>
+              </label>
 
-              <div>
-                <label
-                  htmlFor="qaza-baligh-age"
-                  className="mb-1 block text-xs font-medium text-[var(--text-main)]"
-                >
-                  {isBn ? 'কত বছর বয়সে ফরজ হয়েছে (বালেগ বয়স)' : 'Puberty / Obligation Age'}
-                </label>
+              <label className="block">
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                  {locale === 'bn' ? 'কত বছর বয়সে নামাজ ফরজ হয়েছে?' : 'Age Salah Became Obligatory'}
+                </span>
                 <input
-                  id="qaza-baligh-age"
                   type="number"
                   min={9}
                   max={25}
                   value={balighAge}
                   onChange={(e) => setBalighAge(e.target.value)}
-                  className="tabular-nums min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-main)]"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm font-semibold text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
                 />
-                <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                  {isBn ? 'সাধারণত ১২–১৫ বছর' : 'Typically age 12–15'}
-                </p>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="qaza-end-date-birth"
-                  className="mb-1 block text-xs font-medium text-[var(--text-main)]"
-                >
-                  {isBn ? 'কোন তারিখ পর্যন্ত হিসাব' : 'Calculate Until Date'}
-                </label>
-                <input
-                  id="qaza-end-date-birth"
-                  type="date"
-                  max={today}
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="tabular-nums min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-main)]"
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="qaza-start-date"
-                  className="mb-1 block text-xs font-medium text-[var(--text-main)]"
-                >
-                  {isBn ? 'কবে থেকে নামাজ ফরজ হয়েছে (শুরুর তারিখ)' : 'Obligation Start Date'}
-                </label>
-                <input
-                  id="qaza-start-date"
-                  type="date"
-                  max={endDate}
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="tabular-nums min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-main)]"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="qaza-end-date-range"
-                  className="mb-1 block text-xs font-medium text-[var(--text-main)]"
-                >
-                  {isBn ? 'শেষ তারিখ (আজ বা নির্দিষ্ট দিন)' : 'End Date (Today or Custom)'}
-                </label>
-                <input
-                  id="qaza-end-date-range"
-                  type="date"
-                  max={today}
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="tabular-nums min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-main)]"
-                />
-              </div>
-            </div>
+              </label>
+            </>
           )}
 
-          {/* Optional Exemption Days & Witr */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="qaza-exempt-days"
-                className="mb-1 block text-xs font-medium text-[var(--text-main)]"
-              >
-                {isBn
-                  ? 'মাসিক ওজর/হায়েয গড় দিন (নারীদের জন্য, পুরুষরা ০ রাখুন)'
-                  : 'Monthly Exempt Days (Sisters only; keep 0 otherwise)'}
-              </label>
-              <input
-                id="qaza-exempt-days"
-                type="number"
-                min={0}
-                max={10}
-                value={exemptDaysPerMonth}
-                onChange={(e) => setExemptDaysPerMonth(e.target.value)}
-                className="tabular-nums min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-main)]"
-              />
-            </div>
-
-            <div className="flex items-end pb-2">
-              <label className="flex items-center gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeWitr}
-                  onChange={(e) => setIncludeWitr(e.target.checked)}
-                  className="h-4 w-4 accent-[var(--brand-primary)]"
-                />
-                <span>
-                  {isBn
-                    ? 'হানাফি মাযহাব অনুযায়ী ওয়াজিব বিতর (৩ রাকাত) যুক্ত করুন'
-                    : 'Include Wajib Witr prayer (Hanafi school)'}
+          {mode === 'birth_year' && (
+            <>
+              <label className="block">
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                  {locale === 'bn' ? 'জন্ম সাল (যেমন: ১৯৯৮)' : 'Birth Year (e.g. 1998)'}
                 </span>
+                <input
+                  type="number"
+                  min={1930}
+                  max={currentYear}
+                  value={birthYear}
+                  onChange={(e) => setBirthYear(e.target.value)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm font-semibold text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
+                />
               </label>
-            </div>
-          </div>
 
-          {/* Already Prayed Per-Waqt Deduction */}
-          <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--text-main)]">
-                  {isBn
-                    ? 'আপনি ইতিমধ্যে আনুমানিক কত ওয়াক্ত নামাজ পড়েছেন? (বিয়োগ হবে)'
-                    : 'How Many Prayers Have You Already Prayed? (Deducted)'}
-                </h3>
-                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                  {isBn
-                    ? `ফরজ হওয়ার তারিখ (${previewResult.obligationStartDate}) থেকে মোট কার্যকর দিন: ${previewResult.effectiveObligatedDays.toLocaleString('bn-BD')} দিন`
-                    : `Effective obligated days since ${previewResult.obligationStartDate}: ${previewResult.effectiveObligatedDays.toLocaleString('en-US')} days`}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[0, 25, 50, 75].map((pct) => (
-                  <button
-                    key={pct}
-                    type="button"
-                    onClick={() => applyPrayedPercentage(pct)}
-                    className="min-h-[32px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)] cursor-pointer"
-                  >
-                    {isBn ? `${pct}% পড়েছি` : `${pct}% Prayed`}
-                  </button>
-                ))}
-              </div>
-            </div>
+              <label className="block">
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                  {locale === 'bn' ? 'কত বছর বয়সে নামাজ ফরজ হয়েছে?' : 'Age Salah Became Obligatory'}
+                </span>
+                <input
+                  type="number"
+                  min={9}
+                  max={25}
+                  value={balighAge}
+                  onChange={(e) => setBalighAge(e.target.value)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm font-semibold text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
+                />
+              </label>
+            </>
+          )}
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              {ALL_TRACKED_WAQTS.map((waqt) => {
-                const disabled = waqt === 'witr' && !includeWitr;
-                return (
-                  <div key={waqt}>
-                    <label
-                      htmlFor={`prayed-${waqt}`}
-                      className="mb-1 block text-xs font-medium text-[var(--text-main)]"
-                    >
-                      {isBn ? WAQT_LABELS[waqt].bn : WAQT_LABELS[waqt].en}
-                    </label>
-                    <input
-                      id={`prayed-${waqt}`}
-                      type="number"
-                      min={0}
-                      max={previewResult.obligatedPerWaqt[waqt]}
-                      disabled={disabled}
-                      value={disabled ? '0' : alreadyPrayed[waqt]}
-                      onChange={(e) =>
-                        setAlreadyPrayed((prev) => ({ ...prev, [waqt]: e.target.value }))
-                      }
-                      className="tabular-nums min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-main)] disabled:opacity-45"
-                    />
-                    <div className="mt-1 tabular-nums text-[11px] text-[var(--text-muted)]">
-                      {isBn
-                        ? `বাকি: ${previewResult.remainingPerWaqt[waqt].toLocaleString('bn-BD')}`
-                        : `Left: ${previewResult.remainingPerWaqt[waqt].toLocaleString('en-US')}`}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          {mode === 'date_range' && (
+            <label className="block sm:col-span-2">
+              <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                {locale === 'bn' ? 'কোন তারিখ থেকে নামাজ হিসাব শুরু?' : 'Start Date of Missed Span'}
+              </span>
+              <input
+                type="date"
+                max={today}
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm font-semibold text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
+              />
+            </label>
+          )}
 
-          {/* Live Calculation Summary Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--brand-soft)]/70 px-4 py-3.5">
-            <div className="space-y-0.5 text-xs">
-              <div className="font-semibold text-[var(--text-main)]">
-                {isBn
-                  ? `হিসাবকৃত মোট বাকি কাজা: ${previewResult.totalRemainingPrayers.toLocaleString('bn-BD')} ওয়াক্ত`
-                  : `Calculated Remaining Qaza: ${previewResult.totalRemainingPrayers.toLocaleString('en-US')} prayers`}
-              </div>
-              <div className="text-[var(--text-secondary)] tabular-nums">
-                {isBn
-                  ? `শুরুর তারিখ ${previewResult.obligationStartDate} · মোট ${previewResult.effectiveObligatedDays.toLocaleString('bn-BD')} কার্যকর দিন`
-                  : `From ${previewResult.obligationStartDate} · ${previewResult.effectiveObligatedDays.toLocaleString('en-US')} obligated days`}
-                {previewResult.exemptDaysDeducted > 0
-                  ? isBn
-                    ? ` (${previewResult.exemptDaysDeducted.toLocaleString('bn-BD')} ওজর দিন বাদ)`
-                    : ` (${previewResult.exemptDaysDeducted.toLocaleString('en-US')} exempt days deducted)`
-                  : ''}
-              </div>
-            </div>
+          <label className="block">
+            <span className="text-xs font-semibold text-[var(--text-secondary)]">
+              {locale === 'bn' ? 'কোন তারিখ পর্যন্ত হিসাব?' : 'Calculate Up To Date'}
+            </span>
+            <input
+              type="date"
+              max={today}
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm font-semibold text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
+            />
+          </label>
 
-            <Button type="submit">
-              <Calculator className="h-4 w-4" aria-hidden="true" />
-              <span>{isBn ? 'এই হিসাব সেভ ও প্রয়োগ করুন' : 'Apply & Save to Qaza Board'}</span>
-            </Button>
-          </div>
-        </form>
-      </SurfaceCard>
+          <label className="block">
+            <span className="text-xs font-semibold text-[var(--text-secondary)]">
+              {locale === 'bn' ? 'মাসিক ওজর/হায়েয দিন (নারীদের জন্য)' : 'Monthly Exempt Days (Sisters)'}
+            </span>
+            <input
+              type="number"
+              min={0}
+              max={10}
+              value={exemptDaysPerMonth}
+              onChange={(e) => setExemptDaysPerMonth(e.target.value)}
+              className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm font-semibold text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
+            />
+          </label>
+        </div>
 
-      {/* 2. JUMP TO SPECIFIC PAST DATE TO LOG INDIVIDUAL PRAYERS */}
-      <SurfaceCard className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-main)]">
+        {/* Exact Obligation Span Banner */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--brand-primary)]/25 bg-[var(--brand-soft)]/50 px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-[var(--text-main)]">
             <Calendar className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden="true" />
             <span>
-              {isBn
-                ? 'নির্দিষ্ট তারিখের নামাজ হিসাব যোগ বা সংশোধন করুন'
-                : 'Log Prayers for Any Specific Past Date'}
+              {locale === 'bn' ? (
+                <>
+                  হিসাবের সময়কাল: <strong>{calculation.obligationStartDate}</strong> থেকে{' '}
+                  <strong>{calculation.endDate}</strong> — মোট{' '}
+                  <strong>{calculation.totalCalendarDays.toLocaleString('bn-BD')} দিন</strong>
+                  {calculation.exemptDaysDeducted > 0 && (
+                    <> (ওজর বাদে <strong>{calculation.obligatedDays.toLocaleString('bn-BD')} দিন</strong>)</>
+                  )}
+                </>
+              ) : (
+                <>
+                  Calculated span: <strong>{calculation.obligationStartDate}</strong> to{' '}
+                  <strong>{calculation.endDate}</strong> —{' '}
+                  <strong>{calculation.totalCalendarDays.toLocaleString()} days</strong>
+                  {calculation.exemptDaysDeducted > 0 && (
+                    <> ({calculation.obligatedDays.toLocaleString()} obligated days)</>
+                  )}
+                </>
+              )}
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            {isBn
-              ? 'যেকোনো পুরোনো তারিখ বেছে নিয়ে সেদিন কোন কোন ওয়াক্ত পড়েছেন বা মিস হয়েছে তা সরাসরি রেকর্ড করুন।'
-              : 'Pick any past calendar date to directly mark which prayers you performed or missed on that day.'}
-          </p>
+          <label className="inline-flex items-center gap-2 font-semibold text-[var(--text-main)] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeWitr}
+              onChange={(e) => setIncludeWitr(e.target.checked)}
+              className="h-4 w-4 accent-[var(--brand-primary)]"
+            />
+            <span>{locale === 'bn' ? 'বিতর (৩ রাকাত) যুক্ত করুন' : 'Include Witr'}</span>
+          </label>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <input
-            type="date"
-            max={today}
-            value={specificDateToLog}
-            onChange={(e) => setSpecificDateToLog(e.target.value)}
-            aria-label={isBn ? 'তারিখ নির্বাচন' : 'Pick date'}
-            className="tabular-nums min-h-[42px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--text-main)]"
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onJumpToDateLogger(specificDateToLog || today)}
-          >
-            {isBn ? 'এই তারিখে যান' : 'Open Date'}
-          </Button>
-        </div>
-      </SurfaceCard>
 
-      {/* 3. PER-WAQT QAZA REPAYMENT BOARD + DIRECT MANUAL EDIT */}
-      <SurfaceCard className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-[var(--text-main)]">
-              {isBn ? 'ওয়াক্তভিত্তিক কাজা আদায় ও সংশোধন বোর্ড' : 'Per-Waqt Qaza Repayment Board'}
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              {isBn
-                ? 'প্রতিটি ওয়াক্ত আদায় করলে "-১ আদায়" চাপুন অথবা সরাসরি সংখ্যা বসিয়ে আপডেট করুন।'
-                : 'Tap Paid as you complete Qaza prayers, or edit any waqt count directly.'}
-            </p>
+        {/* Already Prayed Per-Waqt Inputs */}
+        <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--text-main)]">
+                {locale === 'bn'
+                  ? 'এই সময়ে আপনি কোন ওয়াক্ত কতটি নামাজ পড়েছেন? (লিখে দিন)'
+                  : 'How many prayers have you ALREADY prayed per waqt?'}
+              </h3>
+              <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                {locale === 'bn'
+                  ? 'প্রতিটি ওয়াক্ত আলাদাভাবে লিখতে পারেন, শতাংশ অনুমান চাপতে পারেন, অথবা আপনার দৈনিক ডায়েরি থেকে অটো-যুক্ত করতে পারেন।'
+                  : 'Enter exact per-waqt counts, use a quick percentage estimate, or load prayers already logged in your Daily Diary.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {totalDiaryLogged > 0 && (
+                <button
+                  type="button"
+                  onClick={syncFromDiary}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--brand-primary)] px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90 cursor-pointer"
+                >
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                  <span>
+                    {locale === 'bn'
+                      ? `ডায়েরি থেকে নিন (${totalDiaryLogged})`
+                      : `Load Diary (${totalDiaryLogged})`}
+                  </span>
+                </button>
+              )}
+              {[0, 25, 50, 75].map((pct) => (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => applyPercentagePrayed(pct)}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-primary)] hover:bg-[var(--brand-soft)] cursor-pointer"
+                >
+                  {locale === 'bn' ? `${pct}% পড়েছি` : `${pct}% prayed`}
+                </button>
+              ))}
+            </div>
           </div>
-          <span className="tabular-nums text-sm font-bold text-[var(--brand-primary)]">
-            {salatSummary.qazaCompletionPct}% {isBn ? 'সম্পন্ন' : 'Repaid'}
-          </span>
-        </div>
 
-        <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-muted)]">
-          <div
-            className="h-full rounded-full bg-[var(--brand-primary)] transition-all"
-            style={{ width: `${salatSummary.qazaCompletionPct}%` }}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {ALL_TRACKED_WAQTS.map((waqt) => {
-            const meta = WAQT_LABELS[waqt];
-            const remaining = state.qazaLedger[waqt];
-            return (
-              <div
-                key={waqt}
-                className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-semibold text-[var(--text-main)]">
-                      {isBn ? meta.bn : meta.en}
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)]">
-                      {isBn ? meta.rakatBn : meta.rakatEn}
-                    </div>
-                  </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+            {WAQTS.map((w) => {
+              const disabled = w.key === 'witr' && !includeWitr;
+              return (
+                <label
+                  key={w.key}
+                  className={`block rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 ${
+                    disabled ? 'opacity-45' : ''
+                  }`}
+                >
+                  <span className="block text-xs font-semibold text-[var(--text-main)]">
+                    {locale === 'bn' ? `${w.bn} পড়েছি` : `${w.en} Prayed`}
+                  </span>
                   <input
                     type="number"
                     min={0}
-                    max={50000}
-                    aria-label={`${isBn ? meta.bn : meta.en} remaining`}
-                    value={remaining}
-                    onChange={(e) => {
-                      const val = Math.min(50000, Math.max(0, Math.round(Number(e.target.value) || 0)));
-                      updateQazaLedger({ [waqt]: val });
-                    }}
-                    className="tabular-nums w-24 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-right text-lg font-bold text-[var(--brand-primary)] focus:border-[var(--brand-primary)] focus:outline-none"
-                  />
-                </div>
-
-                <div className="mt-3 flex items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    disabled={remaining <= 0}
-                    onClick={() => {
-                      repayQazaPrayer(waqt, 1);
-                      pushToast(
-                        isBn
-                          ? `১ ওয়াক্ত ${meta.bn} কাজা আদায় হিসাব হয়েছে।`
-                          : `Recorded 1 ${meta.en} Qaza prayer repaid.`,
-                        'success'
-                      );
-                    }}
-                    className="flex-1"
-                  >
-                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{isBn ? '১টি আদায়' : 'Paid 1'}</span>
-                  </Button>
-
-                  <button
-                    type="button"
-                    disabled={remaining < 5}
-                    onClick={() => repayQazaPrayer(waqt, 5)}
-                    className="min-h-[36px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold text-[var(--brand-primary)] hover:border-[var(--brand-primary)] disabled:opacity-40 cursor-pointer"
-                  >
-                    -5
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateQazaLedger({ [waqt]: Math.min(50000, remaining + 1) })
+                    max={calculation.obligatedDays}
+                    disabled={disabled}
+                    value={disabled ? '0' : alreadyPrayed[w.key]}
+                    onChange={(e) =>
+                      setAlreadyPrayed((prev) => ({ ...prev, [w.key]: e.target.value }))
                     }
-                    aria-label={isBn ? '১টি যোগ করুন' : 'Add 1 missed'}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--brand-primary)] cursor-pointer"
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
+                    className="mt-1 min-h-[36px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 text-sm font-bold tabular-nums text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
+                  />
+                  <span className="mt-1 block text-[11px] font-medium text-[var(--brand-primary)] tabular-nums">
+                    {locale === 'bn'
+                      ? `বাকি: ${calculation.remainingPerWaqt[w.key].toLocaleString('bn-BD')}`
+                      : `Left: ${calculation.remainingPerWaqt[w.key].toLocaleString()}`}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Live Calculated Result Summary + Save CTA */}
+        <div className="rounded-2xl bg-gradient-to-br from-[var(--hero-from)] via-[var(--hero-via)] to-[var(--hero-to)] p-5 text-white">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <div className="text-xs text-[#D8C289]">
+                {locale === 'bn' ? 'মোট বাকি কাজা নামাজ' : 'Total Remaining Qaza'}
               </div>
-            );
-          })}
-        </div>
-      </SurfaceCard>
+              <div className="mt-1 font-display text-3xl font-bold tabular-nums">
+                {calculation.totalRemainingWaqts.toLocaleString(locale === 'bn' ? 'bn-BD' : 'en-US')}
+              </div>
+              <div className="mt-0.5 text-[11px] text-white/75">
+                {locale === 'bn'
+                  ? `পড়া নামাজ বাদ দেওয়া হয়েছে: ${calculation.totalPrayedDeducted.toLocaleString('bn-BD')} ওয়াক্ত`
+                  : `Already prayed deducted: ${calculation.totalPrayedDeducted.toLocaleString()} waqts`}
+              </div>
+            </div>
 
-      {/* 4. SMART RECOVERY PLANNER: HOW FAST WILL YOU FINISH? */}
-      <SurfaceCard className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[var(--accent-gold)]" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-[var(--text-main)]">
-              {isBn ? 'স্মার্ট কাজা আদায় পরিকল্পনা (কবে শেষ হবে)' : 'Smart Qaza Repayment Schedule'}
-            </h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              { pace: 5, bn: 'দৈনিক ৫টি (১ দিন)', en: '5/day (1 day)' },
-              { pace: 10, bn: 'দৈনিক ১০টি (২ দিন)', en: '10/day (2 days)' },
-              { pace: 15, bn: 'দৈনিক ১৫টি (৩ দিন)', en: '15/day (3 days)' },
-            ].map((opt) => (
-              <button
-                key={opt.pace}
-                type="button"
-                onClick={() => {
-                  setDailyPace(opt.pace);
-                  updateQazaLedger({ dailyQazaTarget: opt.pace });
-                }}
-                className={`min-h-[34px] rounded-xl border px-3 text-xs font-semibold transition-colors cursor-pointer ${
-                  dailyPace === opt.pace
-                    ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--brand-primary)]'
-                }`}
+            <div>
+              <div className="text-xs text-[#D8C289]">
+                {locale === 'bn' ? 'প্রতিদিন কত ওয়াক্ত কাজা পড়বেন?' : 'Your Daily Qaza Goal'}
+              </div>
+              <div className="mt-1 flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={dailyTarget}
+                  onChange={(e) => setDailyTarget(e.target.value)}
+                  className="min-h-[38px] w-20 rounded-xl border border-white/25 bg-white/15 px-3 text-base font-bold text-white tabular-nums focus:outline-none"
+                />
+                <span className="text-xs text-white/85">
+                  {locale === 'bn' ? 'ওয়াক্ত / দিন' : 'waqts / day'}
+                </span>
+              </div>
+              <div className="mt-1 text-[11px] text-white/75">
+                {locale === 'bn'
+                  ? `আনুমানিক সমাপ্তি: ${calculation.estimatedCompletionDate} (${calculation.estimatedCompletionDays} দিন)`
+                  : `Est. completion: ${calculation.estimatedCompletionDate} (${calculation.estimatedCompletionDays} days)`}
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-between gap-2 sm:items-end">
+              <div className="text-xs text-white/80 sm:text-right">
+                {locale === 'bn'
+                  ? `গড় কাজা সময়কাল: প্রায় ${calculation.baselineYears} বছর`
+                  : `Average span: ~${calculation.baselineYears} yrs`}
+              </div>
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={handleSaveToLedger}
+                className="w-full sm:w-auto border-0 bg-white text-[#0B3D32] hover:bg-[#FAF7F2]"
               >
-                {isBn ? opt.bn : opt.en}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
-            <div className="text-xs text-[var(--text-muted)]">
-              {isBn ? 'দৈনিক লক্ষ্যমাত্রা' : 'Daily Target'}
-            </div>
-            <div className="mt-1 tabular-nums text-xl font-bold text-[var(--text-main)]">
-              {recoveryPlan.dailyQazaPace.toLocaleString(numLoc)}{' '}
-              <span className="text-xs font-normal text-[var(--text-secondary)]">
-                {isBn ? 'ওয়াক্ত / দিন' : 'prayers / day'}
-              </span>
-            </div>
-          </div>
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
-            <div className="text-xs text-[var(--text-muted)]">
-              {isBn ? 'সম্ভাব্য সময় লাগবে' : 'Estimated Duration'}
-            </div>
-            <div className="mt-1 tabular-nums text-xl font-bold text-[var(--brand-primary)]">
-              {recoveryPlan.daysToComplete === 0
-                ? isBn
-                  ? 'সম্পন্ন!'
-                  : 'Complete!'
-                : recoveryPlan.yearsToComplete >= 1
-                ? isBn
-                  ? `~${recoveryPlan.yearsToComplete.toLocaleString('bn-BD')} বছর (${recoveryPlan.daysToComplete.toLocaleString('bn-BD')} দিন)`
-                  : `~${recoveryPlan.yearsToComplete} yrs (${recoveryPlan.daysToComplete.toLocaleString('en-US')} days)`
-                : isBn
-                ? `${recoveryPlan.daysToComplete.toLocaleString('bn-BD')} দিন (~${recoveryPlan.monthsToComplete} মাস)`
-                : `${recoveryPlan.daysToComplete} days (~${recoveryPlan.monthsToComplete} mos)`}
-            </div>
-          </div>
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
-            <div className="text-xs text-[var(--text-muted)]">
-              {isBn ? 'সম্ভাব্য সমাপ্তির তারিখ' : 'Projected Completion Date'}
-            </div>
-            <div className="mt-1 tabular-nums text-xl font-bold text-[var(--accent-gold)]">
-              {recoveryPlan.daysToComplete === 0
-                ? isBn
-                  ? 'আলহামদুলিল্লাহ'
-                  : 'Alhamdulillah'
-                : recoveryPlan.estimatedFinishDate}
+                <CheckCircle2 className="h-4 w-4 text-[#145A46]" aria-hidden="true" />
+                <span>
+                  {locale === 'bn' ? 'এই হিসাব খতিয়ানে সেভ করুন' : 'Save to My Qaza Ledger'}
+                </span>
+              </Button>
             </div>
           </div>
         </div>
       </SurfaceCard>
 
-      {/* 5. WHEN TO PRAY QAZA & HOW TO PERFORM IT (COMPLETE FIQH GUIDANCE) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SurfaceCard className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-[var(--text-main)]">
-              {isBn ? 'কাজা নামাজ কোন সময় পড়া উত্তম ও কখন নিষিদ্ধ?' : 'Best & Forbidden Times for Qaza'}
-            </h3>
-          </div>
-          <ul className="space-y-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-            {(isBn ? QAZA_FIQH_GUIDANCE.bestTimesBn : QAZA_FIQH_GUIDANCE.bestTimesEn).map(
-              (line, idx) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <CheckCircle2
-                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--brand-primary)]"
-                    aria-hidden="true"
-                  />
-                  <span>{line}</span>
-                </li>
-              )
-            )}
-          </ul>
-        </SurfaceCard>
+      {/* Recommended Personal Repayment Plans */}
+      <SurfaceCard className="space-y-4">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-5 w-5 text-[var(--accent-gold)]" aria-hidden="true" />
+          <h3 className="text-base font-bold text-[var(--text-main)]">
+            {locale === 'bn'
+              ? 'আপনার জন্য প্রস্তাবিত কাজা পরিশোধ পরিকল্পনা'
+              : 'Recommended Qaza Completion Plans'}
+          </h3>
+        </div>
 
-        <SurfaceCard className="space-y-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {calculation.plans.map((plan) => (
+            <div
+              key={plan.id}
+              className={`rounded-2xl border p-4 space-y-2 ${
+                plan.id === 'standard'
+                  ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)]/50'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[var(--brand-primary)]">
+                  {locale === 'bn'
+                    ? `প্রতিদিন ${plan.dailyWaqts} ওয়াক্ত`
+                    : `${plan.dailyWaqts} waqts / day`}
+                </span>
+                <span className="text-[11px] font-semibold text-[var(--text-muted)] tabular-nums">
+                  {locale === 'bn' ? `≈ ${plan.yearsNeeded} বছর` : `≈ ${plan.yearsNeeded} yrs`}
+                </span>
+              </div>
+              <div className="text-sm font-bold text-[var(--text-main)]">
+                {locale === 'bn' ? plan.labelBn : plan.labelEn}
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                {locale === 'bn' ? plan.scheduleBn : plan.scheduleEn}
+              </p>
+              <div className="pt-1 text-[11px] font-semibold text-[var(--text-main)] tabular-nums">
+                {locale === 'bn'
+                  ? `সম্ভাব্য শেষ তারিখ: ${plan.finishDate}`
+                  : `Target finish: ${plan.finishDate}`}
+              </div>
+            </div>
+          ))}
+        </div>
+      </SurfaceCard>
+
+      {/* Fiqh Guide: Best Times, Forbidden Times, How to Pray & Niyyah */}
+      <SurfaceCard className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <BookOpen className="h-4 w-4 text-[var(--accent-gold)]" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-[var(--text-main)]">
-              {isBn ? 'কাজা নামাজের নিয়ত, কসর ও আদায়ের সহজ নিয়ম' : 'Niyyah, Qasr & Tartib Rules'}
+            <BookOpen className="h-5 w-5 text-[var(--brand-primary)]" aria-hidden="true" />
+            <h3 className="text-base font-bold text-[var(--text-main)]">
+              {locale === 'bn'
+                ? 'কাজা নামাজ কখন ও কীভাবে পড়া উত্তম? (বিস্তারিত মাসআলা)'
+                : 'When & How to Pray Qaza Namaz (Complete Fiqh Guide)'}
             </h3>
           </div>
-          <ul className="space-y-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-            {(isBn ? QAZA_FIQH_GUIDANCE.howToPerformBn : QAZA_FIQH_GUIDANCE.howToPerformEn).map(
-              (line, idx) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <CheckCircle2
-                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-gold)]"
-                    aria-hidden="true"
-                  />
-                  <span>{line}</span>
-                </li>
-              )
-            )}
-          </ul>
-        </SurfaceCard>
-      </div>
+          <button
+            type="button"
+            onClick={() => setShowGuidance((v) => !v)}
+            className="text-xs font-semibold text-[var(--brand-primary)] hover:underline cursor-pointer"
+          >
+            {showGuidance
+              ? locale === 'bn'
+                ? 'লুকান'
+                : 'Hide'
+              : locale === 'bn'
+              ? 'বিস্তারিত দেখুন'
+              : 'Show Guide'}
+          </button>
+        </div>
+
+        {showGuidance && (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
+              <div className="flex items-center gap-2 text-sm font-bold text-[var(--brand-primary)]">
+                <Clock className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {locale === 'bn'
+                    ? 'কোন সময় কাজা নামাজ পড়লে সবচেয়ে ভালো?'
+                    : 'Best Times to Pray Qaza'}
+                </span>
+              </div>
+              <ul className="space-y-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                {(locale === 'bn'
+                  ? QAZA_FIQH_GUIDANCE.bestTimesBn
+                  : QAZA_FIQH_GUIDANCE.bestTimesEn
+                ).map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--brand-primary)]" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-3 rounded-xl border border-[var(--status-warning)]/30 bg-[var(--status-warning-soft)] p-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--status-warning)]">
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {locale === 'bn'
+                      ? 'যে ৩টি নিষিদ্ধ সময়ে কোনো নামাজ পড়া যাবে না'
+                      : '3 Forbidden Solar Times'}
+                  </span>
+                </div>
+                <ul className="mt-1.5 space-y-1 text-xs text-[var(--text-main)]">
+                  {(locale === 'bn'
+                    ? QAZA_FIQH_GUIDANCE.forbiddenTimesBn
+                    : QAZA_FIQH_GUIDANCE.forbiddenTimesEn
+                  ).map((item, idx) => (
+                    <li key={idx}>• {item}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
+              <div className="text-sm font-bold text-[var(--text-main)]">
+                {locale === 'bn'
+                  ? 'কীভাবে কাজা নামাজ আদায় করবেন ও নিয়ত করবেন?'
+                  : 'How to Pray & Make Niyyah for Qaza'}
+              </div>
+              <ol className="space-y-2 text-xs leading-relaxed text-[var(--text-secondary)] list-decimal pl-4">
+                {(locale === 'bn'
+                  ? QAZA_FIQH_GUIDANCE.howToPrayStepsBn
+                  : QAZA_FIQH_GUIDANCE.howToPrayStepsEn
+                ).map((step, idx) => (
+                  <li key={idx}>{step}</li>
+                ))}
+              </ol>
+
+              <div className="rounded-xl border border-[var(--brand-primary)]/25 bg-[var(--brand-soft)]/50 p-3">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--brand-primary)]">
+                  {locale === 'bn' ? 'নিয়তের নমুনা' : 'Sample Intention (Niyyah)'}
+                </div>
+                <p className="mt-1 text-xs font-medium leading-relaxed text-[var(--text-main)]">
+                  {locale === 'bn'
+                    ? QAZA_FIQH_GUIDANCE.niyyahFormulaBn
+                    : QAZA_FIQH_GUIDANCE.niyyahFormulaEn}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+      </SurfaceCard>
     </div>
   );
 }

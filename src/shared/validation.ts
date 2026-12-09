@@ -41,13 +41,16 @@ export interface DailyIbadahEntry {
   isha: SalatStatus;
   witr: SalatStatus;
   tahajjud: boolean;
+  ishraq?: boolean;
   duha: boolean;
+  awwabin?: boolean;
   quranRead: boolean;
   hadithRead: boolean;
   zikrDone: boolean;
   sadaqahDone: boolean;
   fastingDone: boolean;
   tasbihCount: number;
+  diaryNote?: string;
 }
 
 export interface QazaLedger {
@@ -60,6 +63,7 @@ export interface QazaLedger {
   completedTotal: number;
   baselineYears: number;
   birthYear?: number;
+  birthDate?: string; // Exact DOB YYYY-MM-DD
   balighAge?: number;
   obligationStartDate?: string;
   exemptDaysPerMonth?: number;
@@ -100,6 +104,10 @@ export interface GuestPreferences {
   mushafLayout: MushafLayoutMode;
   mushafPaperTone: MushafPaperTone;
   translationEdition: TranslationEditionId;
+  showQuranArabic: boolean;
+  showQuranBanglaPronunciation: boolean;
+  showQuranLatinTransliteration: boolean;
+  showQuranBanglaTranslation: boolean;
   showSecondaryEnglish: boolean;
   audioRepeatMode: AudioRepeatMode;
   audioPlaybackSpeed: number; // 0.75 | 1 | 1.25 | 1.5
@@ -162,13 +170,16 @@ export function createEmptyDailyIbadahEntry(dateKey: string): DailyIbadahEntry {
     isha: 'unmarked',
     witr: 'unmarked',
     tahajjud: false,
+    ishraq: false,
     duha: false,
+    awwabin: false,
     quranRead: false,
     hadithRead: false,
     zikrDone: false,
     sadaqahDone: false,
     fastingDone: false,
     tasbihCount: 0,
+    diaryNote: '',
   };
 }
 
@@ -303,6 +314,20 @@ export function validateGuestBackupPayload(raw: unknown): ValidationResult<Guest
       ? prefs.mushafPaperTone
       : 'ivory';
   const translationEdition = parseTranslationEdition(prefs.translationEdition);
+  const showQuranArabic =
+    prefs.showQuranArabic === undefined ? true : Boolean(prefs.showQuranArabic);
+  const showQuranBanglaPronunciation =
+    prefs.showQuranBanglaPronunciation === undefined
+      ? false
+      : Boolean(prefs.showQuranBanglaPronunciation);
+  const showQuranLatinTransliteration =
+    prefs.showQuranLatinTransliteration === undefined
+      ? false
+      : Boolean(prefs.showQuranLatinTransliteration);
+  const showQuranBanglaTranslation =
+    prefs.showQuranBanglaTranslation === undefined
+      ? readingMode !== 'arabic_only'
+      : Boolean(prefs.showQuranBanglaTranslation);
   const showSecondaryEnglish = Boolean(prefs.showSecondaryEnglish);
   const audioRepeatMode: AudioRepeatMode =
     prefs.audioRepeatMode === 'ayah' || prefs.audioRepeatMode === 'surah'
@@ -359,7 +384,7 @@ export function validateGuestBackupPayload(raw: unknown): ValidationResult<Guest
   const prayerMethod: CalculationMethodId =
     prefs.prayerMethod === 'mwl' ||
     prefs.prayerMethod === 'isna' ||
-    prefs.prayerMethod === 'umm_al_qura' ||
+    prefs.prayerMethod === 'makkah' ||
     prefs.prayerMethod === 'egypt'
       ? prefs.prayerMethod
       : 'karachi';
@@ -465,6 +490,10 @@ export function validateGuestBackupPayload(raw: unknown): ValidationResult<Guest
         mushafLayout,
         mushafPaperTone,
         translationEdition,
+        showQuranArabic,
+        showQuranBanglaPronunciation,
+        showQuranLatinTransliteration,
+        showQuranBanglaTranslation,
         showSecondaryEnglish,
         audioRepeatMode,
         audioPlaybackSpeed,
@@ -509,13 +538,16 @@ function sanitizeDailyIbadahMap(input: unknown): Record<string, DailyIbadahEntry
         isha: parseSalatStatus(e.isha),
         witr: parseSalatStatus(e.witr),
         tahajjud: Boolean(e.tahajjud),
+        ishraq: Boolean(e.ishraq),
         duha: Boolean(e.duha),
+        awwabin: Boolean(e.awwabin),
         quranRead: Boolean(e.quranRead),
         hadithRead: Boolean(e.hadithRead),
         zikrDone: Boolean(e.zikrDone),
         sadaqahDone: Boolean(e.sadaqahDone),
         fastingDone: Boolean(e.fastingDone),
         tasbihCount: clampNumber(e.tasbihCount, 0, 100000, 0),
+        diaryNote: typeof e.diaryNote === 'string' ? e.diaryNote.trim().slice(0, 500) : '',
       };
     }
   }
@@ -530,6 +562,10 @@ function sanitizeQazaLedger(input: unknown): QazaLedger {
   const balighRaw = Number(q.balighAge);
   const exemptRaw = Number(q.exemptDaysPerMonth);
   const targetRaw = Number(q.dailyQazaTarget);
+  const birthDateRaw =
+    typeof q.birthDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(q.birthDate)
+      ? q.birthDate
+      : undefined;
   const startDateRaw =
     typeof q.obligationStartDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(q.obligationStartDate)
       ? q.obligationStartDate
@@ -546,9 +582,10 @@ function sanitizeQazaLedger(input: unknown): QazaLedger {
     baselineYears: Number.isFinite(baselineRaw)
       ? Math.min(100, Math.max(0, Math.round(baselineRaw * 10) / 10))
       : 0,
-    ...(Number.isInteger(birthYearRaw) && birthYearRaw >= 1930 && birthYearRaw <= 2030
+    ...(Number.isInteger(birthYearRaw) && birthYearRaw >= 1930 && birthYearRaw <= 2035
       ? { birthYear: birthYearRaw }
       : {}),
+    ...(birthDateRaw ? { birthDate: birthDateRaw } : {}),
     ...(Number.isInteger(balighRaw) && balighRaw >= 9 && balighRaw <= 25
       ? { balighAge: balighRaw }
       : {}),

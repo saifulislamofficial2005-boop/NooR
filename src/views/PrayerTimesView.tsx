@@ -1,46 +1,51 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Clock, Compass, LocateFixed, MapPin, Moon, Sun } from 'lucide-react';
+import {
+  AlertTriangle,
+  Calendar,
+  Check,
+  Clock,
+  Compass,
+  LocateFixed,
+  MapPin,
+  Moon,
+  Sparkles,
+  Sun,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   CALCULATION_METHODS,
+  GLOBAL_PRESET_CITIES,
   PRESET_CITIES,
   computeDailyPrayerTimes,
   formatCountdown,
   formatPrayerHour,
   getNextPrayerCountdown,
-  matchCityPreset,
   type AsrMadhhab,
   type CalculationMethodId,
   type WaqtKey,
 } from '../shared/prayerTimes';
+import {
+  BANGLADESH_64_DISTRICTS,
+  BANGLADESH_DIVISIONS,
+} from '../shared/bangladeshDistricts';
 import { createEmptyDailyIbadahEntry } from '../shared/validation';
 import { getTodayDateKey } from '../state/guestStore';
+import { ReminderSettingsPanel } from '../components/reminders/ReminderSettingsPanel';
 import { Button, PageHeader, SurfaceCard } from '../components/ui/Primitives';
 
 export function PrayerTimesView() {
-  const { locale, state, navigate, updatePreferences, setSalatStatus, pushToast } = useApp();
+  const {
+    locale,
+    state,
+    activeCoords,
+    detectCurrentLocation,
+    navigate,
+    updatePreferences,
+    setSalatStatus,
+  } = useApp();
 
-  const matchedCity = useMemo(
-    () => matchCityPreset(state.preferences.savedCity),
-    [state.preferences.savedCity]
-  );
-
-  const [coords, setCoords] = useState<{
-    lat: number;
-    lng: number;
-    utcOffsetHours: number;
-    labelBn: string;
-    labelEn: string;
-  }>({
-    lat: matchedCity.lat,
-    lng: matchedCity.lng,
-    utcOffsetHours: matchedCity.utcOffsetHours,
-    labelBn: `${matchedCity.nameBn}, ${matchedCity.countryBn}`,
-    labelEn: `${matchedCity.nameEn}, ${matchedCity.countryEn}`,
-  });
-
-  const [method, setMethod] = useState<CalculationMethodId>('karachi');
-  const [madhhab, setMadhhab] = useState<AsrMadhhab>('hanafi');
+  const method = state.preferences.prayerMethod;
+  const madhhab = state.preferences.asrMadhhab;
   const [locating, setLocating] = useState(false);
   const [now, setNow] = useState<Date>(() => new Date());
 
@@ -53,13 +58,13 @@ export function PrayerTimesView() {
     () =>
       computeDailyPrayerTimes({
         date: now,
-        lat: coords.lat,
-        lng: coords.lng,
-        utcOffsetHours: coords.utcOffsetHours,
+        lat: activeCoords.lat,
+        lng: activeCoords.lng,
+        utcOffsetHours: activeCoords.utcOffsetHours,
         method,
         madhhab,
       }),
-    [now, coords, method, madhhab]
+    [now, activeCoords, method, madhhab]
   );
 
   const countdown = useMemo(() => getNextPrayerCountdown(times, now), [times, now]);
@@ -69,56 +74,21 @@ export function PrayerTimesView() {
   const selectCity = (cityId: string) => {
     const c = PRESET_CITIES.find((item) => item.id === cityId);
     if (!c) return;
-    setCoords({
-      lat: c.lat,
-      lng: c.lng,
-      utcOffsetHours: c.utcOffsetHours,
-      labelBn: `${c.nameBn}, ${c.countryBn}`,
-      labelEn: `${c.nameEn}, ${c.countryEn}`,
+    updatePreferences({
+      savedCity: `${c.nameEn}, ${c.countryEn}`,
+      savedLat: undefined,
+      savedLng: undefined,
+      savedUtcOffset: undefined,
     });
-    updatePreferences({ savedCity: `${c.nameEn}, ${c.countryEn}` });
   };
 
-  const useGpsLocation = () => {
-    if (!navigator.geolocation) {
-      pushToast(
-        locale === 'bn'
-          ? 'এই ব্রাউজারে লোকেশন সেন্সর পাওয়া যায়নি। তালিকা থেকে শহর বেছে নিন।'
-          : 'Geolocation is not available here. Please select a city from the list.',
-        'error'
-      );
-      return;
-    }
+  const useGpsLocation = async () => {
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocating(false);
-        const tzHours = -new Date().getTimezoneOffset() / 60;
-        setCoords({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          utcOffsetHours: tzHours,
-          labelBn: `আপনার বর্তমান অবস্থান (${pos.coords.latitude.toFixed(2)}°, ${pos.coords.longitude.toFixed(2)}°)`,
-          labelEn: `Current Location (${pos.coords.latitude.toFixed(2)}°, ${pos.coords.longitude.toFixed(2)}°)`,
-        });
-        pushToast(
-          locale === 'bn'
-            ? 'আপনার বর্তমান অবস্থান অনুযায়ী নামাজের সময়সূচি হালনাগাদ হয়েছে।'
-            : 'Prayer times updated for your current location.',
-          'success'
-        );
-      },
-      () => {
-        setLocating(false);
-        pushToast(
-          locale === 'bn'
-            ? 'লোকেশন অনুমতি পাওয়া যায়নি। নিচের তালিকা থেকে আপনার শহর বেছে নিন।'
-            : 'Location permission declined. Select your city from the list below.',
-          'info'
-        );
-      },
-      { enableHighAccuracy: false, timeout: 10000 }
-    );
+    try {
+      await detectCurrentLocation();
+    } finally {
+      setLocating(false);
+    }
   };
 
   const fivePrayers: Array<{
@@ -141,9 +111,9 @@ export function PrayerTimesView() {
       dt.setDate(now.getDate() + i);
       const dayTimes = computeDailyPrayerTimes({
         date: dt,
-        lat: coords.lat,
-        lng: coords.lng,
-        utcOffsetHours: coords.utcOffsetHours,
+        lat: activeCoords.lat,
+        lng: activeCoords.lng,
+        utcOffsetHours: activeCoords.utcOffsetHours,
         method,
         madhhab,
       });
@@ -158,7 +128,7 @@ export function PrayerTimesView() {
       });
     }
     return rows;
-  }, [now, coords, method, madhhab, locale]);
+  }, [now, activeCoords, method, madhhab, locale]);
 
   return (
     <div className="space-y-6">
@@ -172,20 +142,34 @@ export function PrayerTimesView() {
         onBack={() => navigate({ tab: 'more' })}
         backLabel={locale === 'bn' ? 'ফিরে যান' : 'Back'}
         action={
-          <Button variant="secondary" size="sm" onClick={() => navigate({ tab: 'more', sub: 'qibla' })}>
-            <Compass className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden="true" />
-            <span>{locale === 'bn' ? 'কিবলা' : 'Qibla'}</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate({ tab: 'more', sub: 'ramadan' })}
+            >
+              <Calendar className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden="true" />
+              <span>{locale === 'bn' ? 'রমজান ক্যালেন্ডার' : 'Ramadan'}</span>
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate({ tab: 'more', sub: 'qibla' })}
+            >
+              <Compass className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden="true" />
+              <span>{locale === 'bn' ? 'কিবলা' : 'Qibla'}</span>
+            </Button>
+          </div>
         }
       />
 
       {/* Live Next Waqt Banner */}
-      <section className="rounded-3xl bg-[#0B3D32] p-5 text-[#FAF8F2] sm:p-6">
+      <section className="rounded-3xl bg-gradient-to-br from-[var(--hero-from)] via-[var(--hero-via)] to-[var(--hero-to)] p-5 text-[#FAF8F2] sm:p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-1.5 text-xs font-medium text-[#D8C289]">
               <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{locale === 'bn' ? coords.labelBn : coords.labelEn}</span>
+              <span>{locale === 'bn' ? activeCoords.labelBn : activeCoords.labelEn}</span>
             </div>
             <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
               {locale === 'bn'
@@ -321,13 +305,128 @@ export function PrayerTimesView() {
         </div>
       </SurfaceCard>
 
-      {/* City, Madhhab & Calculation Method Settings */}
+      {/* Complete Nafl & 3 Forbidden (Makruh) Prayer Windows */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <SurfaceCard className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden="true" />
+            <h2 className="text-base font-semibold text-[var(--text-main)]">
+              {locale === 'bn' ? 'নফল নামাজের উত্তম সময়সূচি' : 'Recommended Nafl Prayer Windows'}
+            </h2>
+          </div>
+          <div className="divide-y divide-[var(--border-subtle)] text-xs">
+            {[
+              {
+                nameBn: 'তাহাজ্জুদ (শেষ তৃতীয়াংশ)',
+                nameEn: 'Tahajjud (Last Third of Night)',
+                descBn: 'ফজরের আগে শ্রেষ্ঠ নফল ইবাদতের সময়',
+                descEn: 'Best night prayer window before Fajr',
+                time: `${formatPrayerHour(times.tahajjud, locale)} – ${formatPrayerHour(times.sehriEnd, locale)}`,
+              },
+              {
+                nameBn: 'ইশরাক নামাজ',
+                nameEn: 'Ishraq Prayer',
+                descBn: 'সূর্যোদয়ের ১৫ মিনিট পর থেকে (২–৪ রাকাত)',
+                descEn: '15 mins after sunrise (2–4 rakats)',
+                time: `${formatPrayerHour(times.ishraq, locale)} – ${formatPrayerHour(times.chashtStart, locale)}`,
+              },
+              {
+                nameBn: 'চাশত / দোহা নামাজ',
+                nameEn: 'Chasht / Duha Prayer',
+                descBn: 'বেলা বাড়ার পর যাওয়ালের আগ পর্যন্ত (২–৮ রাকাত)',
+                descEn: 'Mid-morning until before Zawal (2–8 rakats)',
+                time: `${formatPrayerHour(times.chashtStart, locale)} – ${formatPrayerHour(times.chashtEnd, locale)}`,
+              },
+              {
+                nameBn: 'আওয়াবিন নামাজ',
+                nameEn: 'Awwabin Prayer',
+                descBn: 'মাগরিবের সুন্নতের পর এশার আগ পর্যন্ত (৬ রাকাত)',
+                descEn: 'After Maghrib Sunnah until Isha (6 rakats)',
+                time: `${formatPrayerHour(times.awwabinStart, locale)} – ${formatPrayerHour(times.awwabinEnd, locale)}`,
+              },
+            ].map((item) => (
+              <div key={item.nameEn} className="flex items-center justify-between gap-3 py-2.5">
+                <div>
+                  <div className="font-semibold text-[var(--text-main)]">
+                    {locale === 'bn' ? item.nameBn : item.nameEn}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    {locale === 'bn' ? item.descBn : item.descEn}
+                  </div>
+                </div>
+                <span className="shrink-0 font-semibold text-[var(--brand-primary)] tabular-nums">
+                  {item.time}
+                </span>
+              </div>
+            ))}
+          </div>
+        </SurfaceCard>
+
+        <SurfaceCard className="space-y-3 border-amber-500/30">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <h2 className="text-base font-semibold text-[var(--text-main)]">
+              {locale === 'bn'
+                ? 'নামাজ পড়ার নিষিদ্ধ (মাকরুহ) ৩টি সময়'
+                : '3 Forbidden (Makruh) Prayer Windows'}
+            </h2>
+          </div>
+          <p className="text-xs text-[var(--text-secondary)]">
+            {locale === 'bn'
+              ? 'সহীহ মুসলিম (৮৩১) অনুযায়ী এই ৩টি সংক্ষিপ্ত সময়ে যেকোনো নামাজ (জানাজা ও সিজদায়ে তিলাওয়াতসহ) পড়া নিষেধ:'
+              : 'Per Sahih Muslim (831), avoid performing voluntary or funeral prayers during these 3 brief solar windows:'}
+          </p>
+          <div className="divide-y divide-[var(--border-subtle)] text-xs">
+            {[
+              {
+                nameBn: '১. সূর্যোদয়ের সময়',
+                nameEn: '1. Sunrise Window',
+                noteBn: 'সূর্য উদয় থেকে ১৫ মিনিট পর্যন্ত',
+                noteEn: 'From sunrise until ~15 mins after',
+                time: `${formatPrayerHour(times.sunrise, locale)} – ${formatPrayerHour(times.ishraq, locale)}`,
+              },
+              {
+                nameBn: '২. ঠিক দ্বিপ্রহর (যাওয়াল)',
+                nameEn: '2. Solar Zenith (Zawal)',
+                noteBn: 'যোহরের ঠিক আগে সূর্য মধ্যাকাশে থাকাকালে',
+                noteEn: 'Brief ~10 mins directly before Dhuhr',
+                time: `${formatPrayerHour(times.zawalStart, locale)} – ${formatPrayerHour(times.zawalEnd, locale)}`,
+              },
+              {
+                nameBn: '৩. সূর্যাস্তের সময়',
+                nameEn: '3. Sunset Window',
+                noteBn: 'সূর্য লাল হয়ে অস্ত যাওয়ার পূর্বের ১৫ মিনিট (সেদিনের আসর ব্যতীত)',
+                noteEn: '~15 mins before sunset (except same-day Asr)',
+                time: `${formatPrayerHour(times.sunsetMakruhStart, locale)} – ${formatPrayerHour(times.maghrib, locale)}`,
+              },
+            ].map((item) => (
+              <div key={item.nameEn} className="flex items-center justify-between gap-3 py-2.5">
+                <div>
+                  <div className="font-semibold text-[var(--text-main)]">
+                    {locale === 'bn' ? item.nameBn : item.nameEn}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    {locale === 'bn' ? item.noteBn : item.noteEn}
+                  </div>
+                </div>
+                <span className="shrink-0 font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                  {item.time}
+                </span>
+              </div>
+            ))}
+          </div>
+        </SurfaceCard>
+      </div>
+
+      {/* City (All 64 Districts of Bangladesh + Global), Madhhab & Calculation Method Settings */}
       <SurfaceCard className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-[var(--text-main)]">
-            {locale === 'bn' ? 'অবস্থান ও হিসাবের নিয়ম' : 'Location & Calculation Settings'}
+            {locale === 'bn'
+              ? '৬৪ জেলা ও বিশ্ব শহর নির্বাচন ও হিসাবের নিয়ম'
+              : 'All 64 Bangladesh Districts, Global Cities & Calculation Settings'}
           </h2>
-          <Button variant="secondary" size="sm" disabled={locating} onClick={useGpsLocation}>
+          <Button variant="secondary" size="sm" disabled={locating} onClick={() => void useGpsLocation()}>
             <LocateFixed className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden="true" />
             <span>
               {locating
@@ -344,19 +443,35 @@ export function PrayerTimesView() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div>
             <label htmlFor="prayer-city-select" className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
-              {locale === 'bn' ? 'শহর নির্বাচন করুন' : 'Select City'}
+              {locale === 'bn' ? 'বাংলাদেশের ৬৪ জেলা / বিশ্ব শহর' : '64 Bangladesh Districts / World Cities'}
             </label>
             <select
               id="prayer-city-select"
-              value={PRESET_CITIES.find((c) => c.lat === coords.lat && c.lng === coords.lng)?.id ?? 'dhaka'}
+              value={PRESET_CITIES.find((c) => c.lat === activeCoords.lat && c.lng === activeCoords.lng)?.id ?? 'dhaka'}
               onChange={(e) => selectCity(e.target.value)}
               className="min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
             >
-              {PRESET_CITIES.map((city) => (
-                <option key={city.id} value={city.id}>
-                  {locale === 'bn' ? `${city.nameBn} (${city.countryBn})` : `${city.nameEn} (${city.countryEn})`}
-                </option>
+              {BANGLADESH_DIVISIONS.map((div) => (
+                <optgroup
+                  key={div.id}
+                  label={locale === 'bn' ? div.nameBn : div.nameEn}
+                >
+                  {BANGLADESH_64_DISTRICTS.filter((d) => d.division === div.id).map((city) => (
+                    <option key={city.id} value={city.id}>
+                      {locale === 'bn' ? city.nameBn : city.nameEn}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
+              <optgroup label={locale === 'bn' ? 'আন্তর্জাতিক শহরসমূহ' : 'International Cities'}>
+                {GLOBAL_PRESET_CITIES.map((city) => (
+                  <option key={city.id} value={city.id}>
+                    {locale === 'bn'
+                      ? `${city.nameBn} (${city.countryBn})`
+                      : `${city.nameEn} (${city.countryEn})`}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </div>
 
@@ -367,7 +482,7 @@ export function PrayerTimesView() {
             <select
               id="prayer-madhhab-select"
               value={madhhab}
-              onChange={(e) => setMadhhab(e.target.value as AsrMadhhab)}
+              onChange={(e) => updatePreferences({ asrMadhhab: e.target.value as AsrMadhhab })}
               className="min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
             >
               <option value="hanafi">{locale === 'bn' ? 'হানাফি (বাংলাদেশ ও উপমহাদেশ)' : 'Hanafi'}</option>
@@ -382,7 +497,9 @@ export function PrayerTimesView() {
             <select
               id="prayer-method-select"
               value={method}
-              onChange={(e) => setMethod(e.target.value as CalculationMethodId)}
+              onChange={(e) =>
+                updatePreferences({ prayerMethod: e.target.value as CalculationMethodId })
+              }
               className="min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
             >
               {Object.values(CALCULATION_METHODS).map((m) => (
@@ -394,6 +511,9 @@ export function PrayerTimesView() {
           </div>
         </div>
       </SurfaceCard>
+
+      {/* Prayer, Adhan, Quran & Dua Reminders Panel */}
+      <ReminderSettingsPanel />
 
       {/* 7-Day Upcoming Schedule */}
       <SurfaceCard className="space-y-3 overflow-x-auto">

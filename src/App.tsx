@@ -24,6 +24,7 @@ import { ZakatView } from './views/ZakatView';
 import { AsmaUlHusnaView } from './views/AsmaUlHusnaView';
 import { TasbihView } from './views/TasbihView';
 import { NamazGuideView } from './views/NamazGuideView';
+import { HajjUmrahView } from './views/HajjUmrahView';
 import {
   DesignSystemView,
   MoreView,
@@ -46,6 +47,8 @@ function RouteContent() {
       return <PrayerTimesView />;
     case 'namaz-guide':
       return <NamazGuideView />;
+    case 'hajj':
+      return <HajjUmrahView />;
     case 'qibla':
       return <QiblaView />;
     case 'learn':

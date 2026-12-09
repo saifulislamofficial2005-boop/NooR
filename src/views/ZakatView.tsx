@@ -1,362 +1,540 @@
-import React, { useMemo, useState } from 'react';
-import { Calculator, Info, RotateCcw } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Calculator, CheckCircle2, Info, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { Button, PageHeader, SurfaceCard } from '../components/ui/Primitives';
+import { useApp } from '../context/AppContext';
+import { getTodayDateKey } from '../state/guestStore';
 
-const GOLD_NISAB_GRAMS = 87.48; // 7.5 tola / bhori
-const SILVER_NISAB_GRAMS = 612.36; // 52.5 tola / bhori
+const ZAKAT_HISTORY_KEY = 'noor_zakat_history_v1';
+const GRAMS_PER_VORI = 11.664; // Standard Bangladesh 1 Vori/Bhori = 11.664 grams
+
+interface SavedZakatRecord {
+  id: string;
+  date: string;
+  currency: 'BDT' | 'USD';
+  netWealth: number;
+  nisabThreshold: number;
+  zakatDue: number;
+  eligible: boolean;
+  note: string;
+}
+
+function loadZakatHistory(): SavedZakatRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(ZAKAT_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SavedZakatRecord[]).slice(0, 25) : [];
+  } catch {
+    return [];
+  }
+}
 
 export function ZakatView() {
-  const { locale, navigate } = useApp();
+  const { locale, navigate, pushToast } = useApp();
+
   const [currency, setCurrency] = useState<'BDT' | 'USD'>('BDT');
-  const [nisabBasis, setNisabBasis] = useState<'silver' | 'gold'>('silver');
+  const [nisabStandard, setNisabStandard] = useState<'silver' | 'gold'>('silver');
+  const [silverPerGram, setSilverPerGram] = useState('215'); // ~৳2,500 per Vori
+  const [goldPerGram, setGoldPerGram] = useState('12860'); // ~৳1,50,000 per Vori
 
-  // Default realistic rates (editable by user for exact local market price)
-  const [goldPerGram, setGoldPerGram] = useState<string>('12000');
-  const [silverPerGram, setSilverPerGram] = useState<string>('185');
+  const [cash, setCash] = useState('');
+  const [goldVori, setGoldVori] = useState('');
+  const [goldExtraValue, setGoldExtraValue] = useState('');
+  const [silverVori, setSilverVori] = useState('');
+  const [silverExtraValue, setSilverExtraValue] = useState('');
+  const [investments, setInvestments] = useState('');
+  const [businessInventory, setBusinessInventory] = useState('');
+  const [receivables, setReceivables] = useState('');
+  const [debts, setDebts] = useState('');
+  const [recordNote, setRecordNote] = useState('');
 
-  const [cashBank, setCashBank] = useState<string>('');
-  const [goldValue, setGoldValue] = useState<string>('');
-  const [silverValue, setSilverValue] = useState<string>('');
-  const [investments, setInvestments] = useState<string>('');
-  const [businessGoods, setBusinessGoods] = useState<string>('');
-  const [receivables, setReceivables] = useState<string>('');
-  const [debts, setDebts] = useState<string>('');
+  const [history, setHistory] = useState<SavedZakatRecord[]>(() => loadZakatHistory());
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(ZAKAT_HISTORY_KEY, JSON.stringify(history));
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+  }, [history]);
+
+  const toNum = (v: string) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
 
   const handleCurrencyChange = (next: 'BDT' | 'USD') => {
     setCurrency(next);
     if (next === 'BDT') {
-      setGoldPerGram('12000');
-      setSilverPerGram('185');
+      setSilverPerGram('215');
+      setGoldPerGram('12860');
     } else {
-      setGoldPerGram('85');
       setSilverPerGram('1.05');
+      setGoldPerGram('88');
     }
   };
 
-  const num = (v: string) => {
-    const parsed = Number(v);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-  };
+  const results = useMemo(() => {
+    const silverGramRate = toNum(silverPerGram);
+    const goldGramRate = toNum(goldPerGram);
 
-  const calc = useMemo(() => {
+    // 1 Vori = 11.664g; 52.5 Vori silver = 612.36g; 7.5 Vori gold = 87.48g
+    const goldFromWeight = toNum(goldVori) * GRAMS_PER_VORI * goldGramRate;
+    const silverFromWeight = toNum(silverVori) * GRAMS_PER_VORI * silverGramRate;
+
+    const totalGoldValue = goldFromWeight + toNum(goldExtraValue);
+    const totalSilverValue = silverFromWeight + toNum(silverExtraValue);
+
     const totalAssets =
-      num(cashBank) +
-      num(goldValue) +
-      num(silverValue) +
-      num(investments) +
-      num(businessGoods) +
-      num(receivables);
-    const totalDebts = num(debts);
+      toNum(cash) +
+      totalGoldValue +
+      totalSilverValue +
+      toNum(investments) +
+      toNum(businessInventory) +
+      toNum(receivables);
+    const totalDebts = toNum(debts);
     const netWealth = Math.max(0, totalAssets - totalDebts);
+
     const nisabThreshold =
-      nisabBasis === 'silver'
-        ? Math.round(SILVER_NISAB_GRAMS * num(silverPerGram))
-        : Math.round(GOLD_NISAB_GRAMS * num(goldPerGram));
-    const isZakatable = nisabThreshold > 0 && netWealth >= nisabThreshold;
-    const zakatPayable = isZakatable ? Math.round(netWealth * 0.025) : 0;
+      nisabStandard === 'silver' ? 612.36 * silverGramRate : 87.48 * goldGramRate;
+    const isEligible = nisabThreshold > 0 && netWealth >= nisabThreshold;
+    const zakatDue = isEligible ? netWealth * 0.025 : 0;
 
     return {
+      totalGoldValue,
+      totalSilverValue,
       totalAssets,
       totalDebts,
       netWealth,
       nisabThreshold,
-      isZakatable,
-      zakatPayable,
+      isEligible,
+      zakatDue,
     };
-  }, [cashBank, goldValue, silverValue, investments, businessGoods, receivables, debts, nisabBasis, goldPerGram, silverPerGram]);
+  }, [
+    cash,
+    goldVori,
+    goldExtraValue,
+    silverVori,
+    silverExtraValue,
+    investments,
+    businessInventory,
+    receivables,
+    debts,
+    silverPerGram,
+    goldPerGram,
+    nisabStandard,
+  ]);
 
-  const sym = currency === 'BDT' ? '৳' : '$';
-  const fmt = (amount: number) => `${sym}${amount.toLocaleString('en-US')}`;
+  const symbol = currency === 'BDT' ? '৳' : '$';
+  const formatMoney = (n: number, curr: 'BDT' | 'USD' = currency) =>
+    `${curr === 'BDT' ? '৳' : '$'}${Math.round(n).toLocaleString(locale === 'bn' ? 'bn-BD' : 'en-US')}`;
 
   const resetAll = () => {
-    setCashBank('');
-    setGoldValue('');
-    setSilverValue('');
+    setCash('');
+    setGoldVori('');
+    setGoldExtraValue('');
+    setSilverVori('');
+    setSilverExtraValue('');
     setInvestments('');
-    setBusinessGoods('');
+    setBusinessInventory('');
     setReceivables('');
     setDebts('');
+    setRecordNote('');
   };
 
-  const fields: Array<{
-    id: string;
-    labelBn: string;
-    labelEn: string;
-    hintBn: string;
-    hintEn: string;
-    value: string;
-    onChange: (val: string) => void;
-  }> = [
-    {
-      id: 'z-cash',
-      labelBn: 'নগদ টাকা ও ব্যাংক ব্যালেন্স',
-      labelEn: 'Cash & Bank Savings',
-      hintBn: 'হাতে থাকা নগদ অর্থ, সেভিংস, এফডিআর বা মোবাইল ব্যাংকিং',
-      hintEn: 'Cash in hand, checking/savings, fixed deposits',
-      value: cashBank,
-      onChange: setCashBank,
-    },
-    {
-      id: 'z-gold',
-      labelBn: 'স্বর্ণের বর্তমান বাজারমূল্য',
-      labelEn: 'Gold Holdings (Current Resale Value)',
-      hintBn: 'আপনার মালিকানাধীন স্বর্ণালংকার বা বারের বিক্রয়মূল্য',
-      hintEn: 'Current resale value of gold jewelry or bullion',
-      value: goldValue,
-      onChange: setGoldValue,
-    },
-    {
-      id: 'z-silver',
-      labelBn: 'রৌপ্যের বর্তমান বাজারমূল্য',
-      labelEn: 'Silver Holdings (Current Resale Value)',
-      hintBn: 'আপনার মালিকানাধীন রূপার গহনা বা বার',
-      hintEn: 'Current resale value of silver holdings',
-      value: silverValue,
-      onChange: setSilverValue,
-    },
-    {
-      id: 'z-invest',
-      labelBn: 'শেয়ার, বিনিয়োগ ও সঞ্চয়পত্র',
-      labelEn: 'Shares & Investments',
-      hintBn: 'যাকাতযোগ্য বিনিয়োগ বা লভ্যাংশের বর্তমান মূল্য',
-      hintEn: 'Zakatable portion of stocks, funds, and investments',
-      value: investments,
-      onChange: setInvestments,
-    },
-    {
-      id: 'z-biz',
-      labelBn: 'ব্যবসার বিক্রয়যোগ্য পণ্য',
-      labelEn: 'Business Inventory for Sale',
-      hintBn: 'দোকান বা ব্যবসার স্টকে থাকা বিক্রয়ের জন্য মজুত মালামাল',
-      hintEn: 'Market value of goods held for sale',
-      value: businessGoods,
-      onChange: setBusinessGoods,
-    },
-    {
-      id: 'z-recv',
-      labelBn: 'পাওনা টাকা (ফেরত পাওয়ার আশা আছে)',
-      labelEn: 'Money Owed to You (Expected Back)',
-      hintBn: 'অন্যকে দেওয়া ঋণ যা ফেরত পাওয়ার সম্ভাবনা রয়েছে',
-      hintEn: 'Loans given that you reasonably expect to recover',
-      value: receivables,
-      onChange: setReceivables,
-    },
-  ];
+  const handleSaveRecord = () => {
+    const rec: SavedZakatRecord = {
+      id: `zakat-${Date.now()}`,
+      date: getTodayDateKey(),
+      currency,
+      netWealth: Math.round(results.netWealth),
+      nisabThreshold: Math.round(results.nisabThreshold),
+      zakatDue: Math.round(results.zakatDue),
+      eligible: results.isEligible,
+      note: recordNote.trim().slice(0, 120),
+    };
+    setHistory((prev) => [rec, ...prev].slice(0, 25));
+    setRecordNote('');
+    pushToast(
+      locale === 'bn'
+        ? 'আপনার বাৎসরিক যাকাতের হিসাব খতিয়ানে সংরক্ষিত হয়েছে।'
+        : 'Saved your Zakat calculation to your personal history.',
+      'success'
+    );
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={locale === 'bn' ? 'যাকাত ক্যালকুলেটর' : 'Zakat Calculator'}
+        title={locale === 'bn' ? 'যাকাত ক্যালকুলেটর ও বাৎসরিক খতিয়ান' : 'Zakat Calculator & Ledger'}
         subtitle={
           locale === 'bn'
-            ? 'সম্পূর্ণ গোপনীয়তার সাথে আপনার বাৎসরিক যাকাতের হিসাব করুন—কোনো আর্থিক তথ্য কোথাও পাঠানো হয় না।'
-            : 'Calculate your annual Zakat privately on your device—no financial data ever leaves your browser.'
+            ? 'ভরি/টাকায় সোনা-রুপা, নগদ অর্থ, সঞ্চয় ও ব্যবসায়িক সম্পদের নিসাব যাচাই করে ২.৫% যাকাত নির্ণয় ও সংরক্ষণ করুন।'
+            : 'Calculate 2.5% Zakat with Vori/Gram gold & silver support, Nisab check, and personal annual history.'
         }
         onBack={() => navigate({ tab: 'more' })}
-        backLabel={locale === 'bn' ? 'ফিরে যান' : 'Back'}
+        backLabel={locale === 'bn' ? 'আরও সেবায় ফিরুন' : 'Back to More'}
         action={
-          <Button variant="ghost" size="sm" onClick={resetAll}>
+          <Button variant="secondary" size="sm" onClick={resetAll}>
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             <span>{locale === 'bn' ? 'রিসেট' : 'Reset'}</span>
           </Button>
         }
       />
 
+      {/* Result Banner — Dynamic Theme Hero */}
+      <section className="rounded-3xl bg-gradient-to-br from-[var(--hero-from)] via-[var(--hero-via)] to-[var(--hero-to)] p-6 text-white shadow-sm">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wide text-[#D8C289]">
+              {locale === 'bn' ? 'প্রদেয় যাকাত (২.৫%)' : 'Estimated Zakat Due (2.5%)'}
+            </div>
+            <div className="mt-1 font-display text-3xl font-bold tabular-nums sm:text-4xl">
+              {formatMoney(results.zakatDue)}
+            </div>
+            <div className="mt-1.5 flex items-center gap-1.5 text-xs text-white/85">
+              {results.isEligible ? (
+                <>
+                  <CheckCircle2 className="h-4 w-4 text-[#9CE5C5]" aria-hidden="true" />
+                  <span>
+                    {locale === 'bn'
+                      ? 'আপনার সম্পদ নিসাব পরিমাণ অতিক্রম করেছে — যাকাত ফরজ।'
+                      : 'Your net wealth meets or exceeds Nisab — Zakat is due.'}
+                  </span>
+                </>
+              ) : (
+                <span>
+                  {locale === 'bn'
+                    ? 'বর্তমান হিসাবে নিসাবের নিচে রয়েছে — যাকাত ফরজ নয়।'
+                    : 'Currently below the Nisab threshold — Zakat is not obligatory.'}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:min-w-[260px]">
+            <div className="rounded-xl bg-white/10 px-3.5 py-2.5">
+              <div className="text-[11px] text-white/75">
+                {locale === 'bn' ? 'নিট যাকাতযোগ্য সম্পদ' : 'Net Zakatable Wealth'}
+              </div>
+              <div className="mt-0.5 text-base font-bold tabular-nums">
+                {formatMoney(results.netWealth)}
+              </div>
+            </div>
+            <div className="rounded-xl bg-white/10 px-3.5 py-2.5">
+              <div className="text-[11px] text-white/75">
+                {locale === 'bn' ? 'নিসাব সীমা' : 'Nisab Threshold'}
+              </div>
+              <div className="mt-0.5 text-base font-bold tabular-nums">
+                {formatMoney(results.nisabThreshold)}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Input Form */}
-        <div className="space-y-5 lg:col-span-7">
+        {/* Nisab Settings + Save Record */}
+        <div className="space-y-6 lg:col-span-5">
           <SurfaceCard className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-[var(--text-main)]">
-                {locale === 'bn' ? 'মুদ্রা ও নিসাব নির্ধারণ' : 'Currency & Nisab Basis'}
-              </h2>
-              <div className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-main)]">
+              <Calculator className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden="true" />
+              <span>{locale === 'bn' ? 'নিসাব ও বাজারদর সেটিংস' : 'Nisab & Market Rate Settings'}</span>
+            </h2>
+
+            <div>
+              <div className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                {locale === 'bn' ? 'মুদ্রা' : 'Currency'}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
                 {(['BDT', 'USD'] as const).map((curr) => (
                   <button
                     key={curr}
                     type="button"
                     onClick={() => handleCurrencyChange(curr)}
-                    className={`rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                    className={`min-h-[42px] rounded-xl border text-xs font-semibold cursor-pointer ${
                       currency === curr
-                        ? 'bg-[var(--brand-primary)] text-white'
-                        : 'text-[var(--text-secondary)]'
+                        ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-main)]'
                     }`}
                   >
-                    {curr === 'BDT' ? '৳ টাকা (BDT)' : '$ USD'}
+                    {curr === 'BDT' ? 'BDT (৳ টাকা)' : 'USD ($)'}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setNisabBasis('silver')}
-                className={`rounded-2xl border p-3.5 text-left transition-colors cursor-pointer ${
-                  nisabBasis === 'silver'
-                    ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)]/70'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
-                }`}
-              >
-                <div className="text-xs font-semibold text-[var(--text-main)]">
-                  {locale === 'bn' ? 'রৌপ্য নিসাব (৫২.৫ ভরি / ৬১২.৩৬ গ্রাম)' : 'Silver Nisab (612.36g)'}
-                </div>
-                <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                  {locale === 'bn' ? 'সতর্কতামূলক ও দরিদ্রদের জন্য অধিক কল্যাণকর' : 'Cautious standard preferred by Hanafi scholars'}
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setNisabBasis('gold')}
-                className={`rounded-2xl border p-3.5 text-left transition-colors cursor-pointer ${
-                  nisabBasis === 'gold'
-                    ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)]/70'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
-                }`}
-              >
-                <div className="text-xs font-semibold text-[var(--text-main)]">
-                  {locale === 'bn' ? 'স্বর্ণ নিসাব (৭.৫ ভরি / ৮৭.৪৮ গ্রাম)' : 'Gold Nisab (87.48g)'}
-                </div>
-                <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                  {locale === 'bn' ? 'শুধু স্বর্ণের ক্ষেত্রে প্রযোজ্য' : 'Standard threshold when holding only gold'}
-                </div>
-              </button>
+            <div>
+              <div className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                {locale === 'bn' ? 'নিসাব মানদণ্ড' : 'Nisab Standard'}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNisabStandard('silver')}
+                  className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold cursor-pointer ${
+                    nisabStandard === 'silver'
+                      ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-main)]'
+                  }`}
+                >
+                  {locale === 'bn' ? 'রুপা (৫২.৫ ভরি)' : 'Silver (612.36g)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNisabStandard('gold')}
+                  className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold cursor-pointer ${
+                    nisabStandard === 'gold'
+                      ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-main)]'
+                  }`}
+                >
+                  {locale === 'bn' ? 'সোনা (৭.৫ ভরি)' : 'Gold (87.48g)'}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="silver-rate" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  {locale === 'bn' ? `প্রতি গ্রাম রূপার দর (${sym})` : `Silver Price per Gram (${sym})`}
-                </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">
+                  {locale === 'bn' ? `প্রতি গ্রাম রুপা (${symbol})` : `Silver / Gram (${symbol})`}
+                </span>
                 <input
-                  id="silver-rate"
                   type="number"
-                  min="0"
+                  min={0}
                   step="any"
                   value={silverPerGram}
                   onChange={(e) => setSilverPerGram(e.target.value)}
                   className="min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm tabular-nums text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
                 />
-              </div>
-              <div>
-                <label htmlFor="gold-rate" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  {locale === 'bn' ? `প্রতি গ্রাম স্বর্ণের দর (${sym})` : `Gold Price per Gram (${sym})`}
-                </label>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  ≈ {formatMoney(toNum(silverPerGram) * GRAMS_PER_VORI)}/{locale === 'bn' ? 'ভরি' : 'Vori'}
+                </span>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">
+                  {locale === 'bn' ? `প্রতি গ্রাম সোনা (${symbol})` : `Gold / Gram (${symbol})`}
+                </span>
                 <input
-                  id="gold-rate"
                   type="number"
-                  min="0"
+                  min={0}
                   step="any"
                   value={goldPerGram}
                   onChange={(e) => setGoldPerGram(e.target.value)}
                   className="min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-sm tabular-nums text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
                 />
-              </div>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  ≈ {formatMoney(toNum(goldPerGram) * GRAMS_PER_VORI)}/{locale === 'bn' ? 'ভরি' : 'Vori'}
+                </span>
+              </label>
+            </div>
+
+            <div className="flex items-start gap-2 rounded-xl bg-[var(--bg-canvas)] p-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-primary)]" aria-hidden="true" />
+              <span>
+                {locale === 'bn'
+                  ? 'হানাফি মাযহাবে নগদ অর্থ ও মিশ্র সম্পদের ক্ষেত্রে রুপার নিসাব (৫২.৫ ভরি ≈ ৬১২.৩৬ গ্রাম) দরিদ্রদের স্বার্থে বেশি সতর্কতামূলক। ১ ভরি = ১১.৬৬৪ গ্রাম।'
+                  : 'In Hanafi fiqh, the silver Nisab (52.5 tola / 612.36g) is recommended as more cautious for mixed cash & savings.'}
+              </span>
+            </div>
+
+            {/* Save Annual Zakat Record */}
+            <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+              <input
+                type="text"
+                maxLength={120}
+                value={recordNote}
+                onChange={(e) => setRecordNote(e.target.value)}
+                placeholder={
+                  locale === 'bn'
+                    ? 'মন্তব্য (যেমন: রমজান ১৪৪৮ যাকাত হিসাব)'
+                    : 'Note (e.g. Ramadan 1448 Zakat)'
+                }
+                className="min-h-[40px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
+              />
+              <Button
+                variant="primary"
+                size="md"
+                onClick={handleSaveRecord}
+                disabled={results.totalAssets <= 0}
+                className="w-full"
+              >
+                <Save className="h-4 w-4" aria-hidden="true" />
+                <span>{locale === 'bn' ? 'যাকাত হিসাব খতিয়ানে সেভ করুন' : 'Save Zakat Record'}</span>
+              </Button>
             </div>
           </SurfaceCard>
+        </div>
 
-          <SurfaceCard className="space-y-4">
-            <h2 className="text-base font-semibold text-[var(--text-main)]">
-              {locale === 'bn' ? 'আপনার যাকাতযোগ্য সম্পদ' : 'Your Zakatable Assets'}
-            </h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {fields.map((f) => (
-                <div key={f.id}>
-                  <label htmlFor={f.id} className="block text-xs font-semibold text-[var(--text-main)]">
-                    {locale === 'bn' ? f.labelBn : f.labelEn}
-                  </label>
-                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                    {locale === 'bn' ? f.hintBn : f.hintEn}
-                  </p>
-                  <input
-                    id={f.id}
-                    type="number"
-                    min="0"
-                    step="any"
-                    placeholder="0"
-                    value={f.value}
-                    onChange={(e) => f.onChange(e.target.value)}
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 text-sm tabular-nums text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
-                  />
-                </div>
-              ))}
-            </div>
+        {/* Assets & Liabilities Form (with Vori Weight Inputs!) */}
+        <SurfaceCard className="lg:col-span-7 space-y-4">
+          <h2 className="text-base font-semibold text-[var(--text-main)]">
+            {locale === 'bn' ? 'যাকাতযোগ্য সম্পদ ও ঋণের বিবরণ' : 'Zakatable Assets & Liabilities'}
+          </h2>
 
-            <div className="border-t border-[var(--border-subtle)] pt-4">
-              <label htmlFor="z-debts" className="block text-xs font-semibold text-[var(--status-error)]">
-                {locale === 'bn' ? 'তাৎক্ষণিক ঋণ ও বকেয়া দায় (বাদ যাবে)' : 'Immediate Debts & Liabilities (Deducted)'}
-              </label>
+          {/* Gold & Silver in Vori + Value */}
+          <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 sm:grid-cols-2">
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-[var(--text-main)]">
+                {locale === 'bn' ? 'সোনার ওজন (ভরি / তোলা)' : 'Gold Weight (Vori / Tola)'}
+              </span>
               <input
-                id="z-debts"
                 type="number"
-                min="0"
-                step="any"
+                min={0}
+                step="0.25"
+                value={goldVori}
+                onChange={(e) => setGoldVori(e.target.value)}
                 placeholder="0"
+                className="min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
+              />
+              <span className="text-[11px] font-medium text-[var(--brand-primary)]">
+                {locale === 'bn'
+                  ? `স্বয়ংক্রিয় মূল্য: ${formatMoney(results.totalGoldValue)}`
+                  : `Calculated value: ${formatMoney(results.totalGoldValue)}`}
+              </span>
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-[var(--text-main)]">
+                {locale === 'bn' ? 'রুপার ওজন (ভরি / তোলা)' : 'Silver Weight (Vori / Tola)'}
+              </span>
+              <input
+                type="number"
+                min={0}
+                step="0.25"
+                value={silverVori}
+                onChange={(e) => setSilverVori(e.target.value)}
+                placeholder="0"
+                className="min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
+              />
+              <span className="text-[11px] font-medium text-[var(--brand-primary)]">
+                {locale === 'bn'
+                  ? `স্বয়ংক্রিয় মূল্য: ${formatMoney(results.totalSilverValue)}`
+                  : `Calculated value: ${formatMoney(results.totalSilverValue)}`}
+              </span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {[
+              {
+                labelBn: `নগদ অর্থ ও ব্যাংক ব্যালেন্স (${symbol})`,
+                labelEn: `Cash & Bank Savings (${symbol})`,
+                val: cash,
+                set: setCash,
+              },
+              {
+                labelBn: `অতিরিক্ত সোনা (সরাসরি টাকায় ${symbol})`,
+                labelEn: `Extra Gold Value (${symbol})`,
+                val: goldExtraValue,
+                set: setGoldExtraValue,
+              },
+              {
+                labelBn: `অতিরিক্ত রুপা (সরাসরি টাকায় ${symbol})`,
+                labelEn: `Extra Silver Value (${symbol})`,
+                val: silverExtraValue,
+                set: setSilverExtraValue,
+              },
+              {
+                labelBn: `শেয়ার, সঞ্চয়পত্র ও বিনিয়োগ (${symbol})`,
+                labelEn: `Investments & Shares (${symbol})`,
+                val: investments,
+                set: setInvestments,
+              },
+              {
+                labelBn: `ব্যবসায়িক বিক্রয়যোগ্য পণ্য (${symbol})`,
+                labelEn: `Business Inventory (${symbol})`,
+                val: businessInventory,
+                set: setBusinessInventory,
+              },
+              {
+                labelBn: `পাওনা টাকা (ফেরত পাওয়ার আশা আছে) (${symbol})`,
+                labelEn: `Expected Receivables (${symbol})`,
+                val: receivables,
+                set: setReceivables,
+              },
+            ].map((field, idx) => (
+              <label key={idx} className="block space-y-1.5">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">
+                  {locale === 'bn' ? field.labelBn : field.labelEn}
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={field.val}
+                  onChange={(e) => field.set(e.target.value)}
+                  placeholder="0"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 text-sm tabular-nums text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
+                />
+              </label>
+            ))}
+
+            <label className="block space-y-1.5 sm:col-span-2">
+              <span className="text-xs font-medium text-[var(--status-error)]">
+                {locale === 'bn'
+                  ? `বাদ যাবে: তাৎক্ষণিক ঋণ ও বকেয়া দেনা (${symbol})`
+                  : `Less: Immediate Debts & Liabilities (${symbol})`}
+              </span>
+              <input
+                type="number"
+                min={0}
+                step="any"
                 value={debts}
                 onChange={(e) => setDebts(e.target.value)}
-                className="mt-1.5 min-h-[44px] w-full max-w-sm rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 text-sm tabular-nums text-[var(--text-main)] focus:border-[var(--brand-primary)] focus:outline-none"
+                placeholder="0"
+                className="min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 text-sm tabular-nums text-[var(--text-main)] focus:border-[var(--status-error)] focus:outline-none"
               />
-            </div>
-          </SurfaceCard>
-        </div>
-
-        {/* Live Calculation Result */}
-        <div className="space-y-5 lg:col-span-5">
-          <section className="rounded-3xl bg-[#0B3D32] p-6 text-[#FAF8F2]">
-            <div className="flex items-center gap-2 text-xs font-medium text-[#D8C289]">
-              <Calculator className="h-4 w-4" aria-hidden="true" />
-              <span>{locale === 'bn' ? 'প্রদেয় যাকাত (২.৫%)' : 'Estimated Zakat Payable (2.5%)'}</span>
-            </div>
-
-            <div className="mt-3 font-display text-4xl font-bold text-white tabular-nums">
-              {fmt(calc.zakatPayable)}
-            </div>
-
-            <p className="mt-2 text-xs leading-relaxed text-[#D7E6E0]">
-              {calc.isZakatable
-                ? locale === 'bn'
-                  ? 'আপনার নিট সম্পদ নিসাব পরিমাণ অতিক্রম করেছে। এক চান্দ্রবছর অতিবাহিত হলে ২.৫% যাকাত ফরজ হবে।'
-                  : 'Your net wealth meets the Nisab threshold. Once held for one lunar year (Hawl), 2.5% Zakat is due.'
-                : locale === 'bn'
-                ? 'আপনার নিট সম্পদ নির্ধারিত নিসাবের নিচে থাকায় বর্তমানে যাকাত ফরজ নয়।'
-                : 'Your net wealth is below the selected Nisab threshold, so Zakat is not currently obligatory.'}
-            </p>
-
-            <dl className="mt-5 space-y-2.5 border-t border-white/15 pt-4 text-xs tabular-nums">
-              <div className="flex justify-between">
-                <dt className="text-[#C8DDD5]">{locale === 'bn' ? 'মোট সম্পদ' : 'Total Assets'}</dt>
-                <dd className="font-semibold text-white">{fmt(calc.totalAssets)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-[#C8DDD5]">{locale === 'bn' ? 'বাদকৃত ঋণ' : 'Deducted Debts'}</dt>
-                <dd className="font-semibold text-white">− {fmt(calc.totalDebts)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-[#C8DDD5]">{locale === 'bn' ? 'নিট যাকাতযোগ্য সম্পদ' : 'Net Zakatable Wealth'}</dt>
-                <dd className="font-semibold text-white">{fmt(calc.netWealth)}</dd>
-              </div>
-              <div className="flex justify-between border-t border-white/15 pt-2.5">
-                <dt className="text-[#D8C289]">{locale === 'bn' ? 'বর্তমান নিসাব সীমা' : 'Current Nisab Threshold'}</dt>
-                <dd className="font-semibold text-[#D8C289]">{fmt(calc.nisabThreshold)}</dd>
-              </div>
-            </dl>
-          </section>
-
-          <SurfaceCard className="space-y-2.5">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-main)]">
-              <Info className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden="true" />
-              <span>{locale === 'bn' ? 'জরুরি ফিকহি নোট' : 'Important Guidance'}</span>
-            </div>
-            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              {locale === 'bn'
-                ? 'বসবাসের বাড়ি, ব্যক্তিগত গাড়ি ও দৈনন্দিন ব্যবহার্য আসবাবপত্রের ওপর যাকাত আসে না। জটিল ব্যবসায়িক সম্পদ, পেনশন বা দীর্ঘমেয়াদি ঋণের ক্ষেত্রে বিজ্ঞ আলেম বা মুফতির পরামর্শ নেওয়া উত্তম।'
-                : 'Personal residence, daily vehicles, and household necessities are exempt from Zakat. For complex business assets, pensions, or long-term loans, please consult a qualified Islamic scholar.'}
-            </p>
-          </SurfaceCard>
-        </div>
+            </label>
+          </div>
+        </SurfaceCard>
       </div>
+
+      {/* Saved Annual Zakat History Ledger */}
+      {history.length > 0 && (
+        <SurfaceCard className="space-y-3">
+          <h2 className="text-base font-bold text-[var(--text-main)]">
+            {locale === 'bn' ? 'সংরক্ষিত যাকাত হিসাব খতিয়ান' : 'Saved Zakat Records'}
+          </h2>
+          <div className="space-y-2">
+            {history.map((rec) => (
+              <div
+                key={rec.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-3"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold tabular-nums text-[var(--text-main)]">
+                      {rec.date}
+                    </span>
+                    <span className="rounded-md bg-[var(--brand-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--brand-primary)] tabular-nums">
+                      {locale === 'bn' ? 'যাকাত:' : 'Zakat:'}{' '}
+                      {formatMoney(rec.zakatDue, rec.currency)}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                    {locale === 'bn' ? 'নিট সম্পদ:' : 'Net:'}{' '}
+                    {formatMoney(rec.netWealth, rec.currency)}
+                    {rec.note ? ` · ${rec.note}` : ''}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setHistory((prev) => prev.filter((item) => item.id !== rec.id))}
+                  aria-label={locale === 'bn' ? 'মুছে ফেলুন' : 'Delete record'}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--status-error-soft)] hover:text-[var(--status-error)] cursor-pointer"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </SurfaceCard>
+      )}
     </div>
   );
 }

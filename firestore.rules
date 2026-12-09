@@ -62,22 +62,29 @@ service cloud.firestore {
 
     function isValidUserPreferences(data, userId) {
       return data.keys().hasAll([
-          'ownerId', 'locale', 'theme', 'arabicFontSize', 'translationFontSize',
+          'ownerId', 'locale', 'theme', 'colorPreset', 'customAccentHex', 'uiCornerStyle',
+          'arabicFontSize', 'translationFontSize',
           'readingMode', 'quranScriptStyle', 'mushafLayout', 'mushafPaperTone',
           'translationEdition', 'showSecondaryEnglish', 'selectedReciterId', 'savedCity',
+          'prayerMethod', 'asrMadhhab', 'remindersEnabled', 'reminderSoundMode', 'reminderLeadMinutes',
           'qazaFajr', 'qazaDhuhr', 'qazaAsr', 'qazaMaghrib', 'qazaIsha', 'qazaWitr',
-          'qazaCompletedTotal', 'qazaBaselineYears', 'updatedAt'
+          'qazaCompletedTotal', 'qazaBaselineYears', 'qazaDailyTarget', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'ownerId', 'locale', 'theme', 'arabicFontSize', 'translationFontSize',
+          'ownerId', 'locale', 'theme', 'colorPreset', 'customAccentHex', 'uiCornerStyle',
+          'arabicFontSize', 'translationFontSize',
           'readingMode', 'quranScriptStyle', 'mushafLayout', 'mushafPaperTone',
           'translationEdition', 'showSecondaryEnglish', 'selectedReciterId', 'savedCity',
+          'prayerMethod', 'asrMadhhab', 'remindersEnabled', 'reminderSoundMode', 'reminderLeadMinutes',
           'qazaFajr', 'qazaDhuhr', 'qazaAsr', 'qazaMaghrib', 'qazaIsha', 'qazaWitr',
-          'qazaCompletedTotal', 'qazaBaselineYears', 'updatedAt'
+          'qazaCompletedTotal', 'qazaBaselineYears', 'qazaDailyTarget', 'updatedAt'
         ]) &&
         data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId &&
         data.locale is string && data.locale.size() == 2 && data.locale in ['bn', 'en', 'ar', 'ur', 'id', 'tr'] &&
         data.theme is string && data.theme.size() <= 8 && data.theme in ['light', 'dark'] &&
+        data.colorPreset is string && data.colorPreset.size() <= 24 && data.colorPreset in ['emerald', 'kaaba_gold', 'madinah_teal', 'andalus_indigo', 'makkah_rosewood', 'olive_aqsa', 'custom'] &&
+        data.customAccentHex is string && data.customAccentHex.size() == 7 && data.customAccentHex.matches('^#[0-9A-Fa-f]{6}$') &&
+        data.uiCornerStyle is string && data.uiCornerStyle.size() <= 8 && data.uiCornerStyle in ['soft', 'crisp'] &&
         data.arabicFontSize is int && data.arabicFontSize >= 24 && data.arabicFontSize <= 46 &&
         data.translationFontSize is int && data.translationFontSize >= 14 && data.translationFontSize <= 22 &&
         data.readingMode is string && data.readingMode.size() <= 24 && data.readingMode in ['arabic_translation', 'arabic_only', 'translation_focus'] &&
@@ -88,6 +95,11 @@ service cloud.firestore {
         data.showSecondaryEnglish is bool &&
         data.selectedReciterId is string && data.selectedReciterId.size() >= 1 && data.selectedReciterId.size() <= 64 &&
         data.savedCity is string && data.savedCity.size() <= 80 &&
+        data.prayerMethod is string && data.prayerMethod.size() <= 16 && data.prayerMethod in ['karachi', 'mwl', 'isna', 'makkah', 'egypt'] &&
+        data.asrMadhhab is string && data.asrMadhhab.size() <= 16 && data.asrMadhhab in ['hanafi', 'standard'] &&
+        data.remindersEnabled is bool &&
+        data.reminderSoundMode is string && data.reminderSoundMode.size() <= 16 && data.reminderSoundMode in ['adhan_chime', 'gentle_bell', 'silent'] &&
+        data.reminderLeadMinutes is int && data.reminderLeadMinutes in [0, 5, 10, 15] &&
         data.qazaFajr is int && data.qazaFajr >= 0 && data.qazaFajr <= 50000 &&
         data.qazaDhuhr is int && data.qazaDhuhr >= 0 && data.qazaDhuhr <= 50000 &&
         data.qazaAsr is int && data.qazaAsr >= 0 && data.qazaAsr <= 50000 &&
@@ -96,6 +108,7 @@ service cloud.firestore {
         data.qazaWitr is int && data.qazaWitr >= 0 && data.qazaWitr <= 50000 &&
         data.qazaCompletedTotal is int && data.qazaCompletedTotal >= 0 && data.qazaCompletedTotal <= 300000 &&
         data.qazaBaselineYears is number && data.qazaBaselineYears >= 0 && data.qazaBaselineYears <= 100 &&
+        data.qazaDailyTarget is int && data.qazaDailyTarget >= 1 && data.qazaDailyTarget <= 50 &&
         data.updatedAt is timestamp;
     }
 
@@ -211,11 +224,13 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'locale', 'theme', 'arabicFontSize', 'translationFontSize',
+            'locale', 'theme', 'colorPreset', 'customAccentHex', 'uiCornerStyle',
+            'arabicFontSize', 'translationFontSize',
             'readingMode', 'quranScriptStyle', 'mushafLayout', 'mushafPaperTone',
             'translationEdition', 'showSecondaryEnglish', 'selectedReciterId', 'savedCity',
+            'prayerMethod', 'asrMadhhab', 'remindersEnabled', 'reminderSoundMode', 'reminderLeadMinutes',
             'qazaFajr', 'qazaDhuhr', 'qazaAsr', 'qazaMaghrib', 'qazaIsha', 'qazaWitr',
-            'qazaCompletedTotal', 'qazaBaselineYears', 'updatedAt'
+            'qazaCompletedTotal', 'qazaBaselineYears', 'qazaDailyTarget', 'updatedAt'
           ]) &&
           hasValidParentProfile(userId);
         allow delete: if isVerifiedOwner(userId) && isValidId(settingId) && hasValidParentProfile(userId);

@@ -22,6 +22,7 @@ import {
   type SalatStatus,
 } from '../shared/validation';
 import { isVerifiedReciterId } from '../shared/audioCatalog';
+import { isValidHexColor } from '../shared/themeBuilder';
 
 export interface CloudUserInfo {
   uid: string;
@@ -190,6 +191,66 @@ export async function pullAndMergeCloudState(
       if (typeof d.savedCity === 'string' && d.savedCity.trim()) {
         next.preferences.savedCity = d.savedCity.slice(0, 80);
       }
+      if (
+        d.colorPreset === 'emerald' ||
+        d.colorPreset === 'kaaba_gold' ||
+        d.colorPreset === 'madinah_teal' ||
+        d.colorPreset === 'andalus_indigo' ||
+        d.colorPreset === 'makkah_rosewood' ||
+        d.colorPreset === 'olive_aqsa' ||
+        d.colorPreset === 'custom'
+      ) {
+        next.preferences.colorPreset = d.colorPreset;
+      }
+      if (typeof d.customAccentHex === 'string' && isValidHexColor(d.customAccentHex)) {
+        next.preferences.customAccentHex = d.customAccentHex.toUpperCase();
+      }
+      if (d.uiCornerStyle === 'soft' || d.uiCornerStyle === 'crisp') {
+        next.preferences.uiCornerStyle = d.uiCornerStyle;
+      }
+      if (
+        d.prayerMethod === 'karachi' ||
+        d.prayerMethod === 'mwl' ||
+        d.prayerMethod === 'isna' ||
+        d.prayerMethod === 'makkah' ||
+        d.prayerMethod === 'egypt'
+      ) {
+        next.preferences.prayerMethod = d.prayerMethod;
+      }
+      if (d.asrMadhhab === 'hanafi' || d.asrMadhhab === 'standard') {
+        next.preferences.asrMadhhab = d.asrMadhhab;
+      }
+      if (typeof d.remindersEnabled === 'boolean') {
+        next.preferences.reminders = {
+          ...next.preferences.reminders,
+          enabled: d.remindersEnabled,
+        };
+      }
+      if (
+        d.reminderSoundMode === 'adhan_chime' ||
+        d.reminderSoundMode === 'gentle_bell' ||
+        d.reminderSoundMode === 'silent'
+      ) {
+        next.preferences.reminders = {
+          ...next.preferences.reminders,
+          soundMode:
+            next.preferences.reminders.soundMode === 'adhan_real' &&
+            d.reminderSoundMode === 'adhan_chime'
+              ? 'adhan_real'
+              : d.reminderSoundMode,
+        };
+      }
+      if (
+        d.reminderLeadMinutes === 0 ||
+        d.reminderLeadMinutes === 5 ||
+        d.reminderLeadMinutes === 10 ||
+        d.reminderLeadMinutes === 15
+      ) {
+        next.preferences.reminders = {
+          ...next.preferences.reminders,
+          minutesBefore: d.reminderLeadMinutes,
+        };
+      }
 
       // Merge Qaza ledger (prefer non-zero cloud values if local is empty/default)
       const localHasQaza =
@@ -212,6 +273,7 @@ export async function pullAndMergeCloudState(
         0;
       if (cloudHasQaza || !localHasQaza) {
         next.qazaLedger = {
+          ...next.qazaLedger,
           fajr: clampInt(Number(d.qazaFajr ?? 0), 0, 50000),
           dhuhr: clampInt(Number(d.qazaDhuhr ?? 0), 0, 50000),
           asr: clampInt(Number(d.qazaAsr ?? 0), 0, 50000),
@@ -222,6 +284,7 @@ export async function pullAndMergeCloudState(
           baselineYears: Number.isFinite(Number(d.qazaBaselineYears))
             ? Math.min(100, Math.max(0, Number(d.qazaBaselineYears)))
             : 0,
+          dailyQazaTarget: clampInt(Number(d.qazaDailyTarget ?? 5), 1, 50),
         };
       }
     }
@@ -253,13 +316,16 @@ export async function pullAndMergeCloudState(
         isha: localDay.isha !== 'unmarked' ? localDay.isha : parseSalat(d.isha),
         witr: localDay.witr !== 'unmarked' ? localDay.witr : parseSalat(d.witr),
         tahajjud: localDay.tahajjud || Boolean(d.tahajjud),
+        ishraq: Boolean(localDay.ishraq),
         duha: localDay.duha || Boolean(d.duha),
+        awwabin: Boolean(localDay.awwabin),
         quranRead: localDay.quranRead || Boolean(d.quranRead),
         hadithRead: localDay.hadithRead || Boolean(d.hadithRead),
         zikrDone: localDay.zikrDone || Boolean(d.zikrDone),
         sadaqahDone: localDay.sadaqahDone || Boolean(d.sadaqahDone),
         fastingDone: localDay.fastingDone || Boolean(d.fastingDone),
         tasbihCount: Math.max(localDay.tasbihCount, clampInt(Number(d.tasbihCount ?? 0), 0, 100000)),
+        diaryNote: localDay.diaryNote ?? '',
       };
       next.dailyIbadah[dateKey] = mergedDay;
 
@@ -368,10 +434,17 @@ export async function pushPreferencesToCloud(
 ): Promise<void> {
   const path = `users/${user.uid}/settings/main`;
   const ref = doc(db, 'users', user.uid, 'settings', 'main');
+  const safeCustomHex = isValidHexColor(state.preferences.customAccentHex)
+    ? state.preferences.customAccentHex.toUpperCase()
+    : '#145A46';
+
   const payload = {
     ownerId: user.uid,
     locale: state.preferences.locale,
     theme: state.preferences.theme,
+    colorPreset: state.preferences.colorPreset,
+    customAccentHex: safeCustomHex,
+    uiCornerStyle: state.preferences.uiCornerStyle,
     arabicFontSize: clampInt(state.preferences.arabicFontSize, 24, 46),
     translationFontSize: clampInt(state.preferences.translationFontSize, 14, 22),
     readingMode: state.preferences.readingMode,
@@ -382,6 +455,16 @@ export async function pushPreferencesToCloud(
     showSecondaryEnglish: Boolean(state.preferences.showSecondaryEnglish),
     selectedReciterId: state.preferences.selectedReciterId.slice(0, 64),
     savedCity: state.preferences.savedCity.slice(0, 80),
+    prayerMethod: state.preferences.prayerMethod,
+    asrMadhhab: state.preferences.asrMadhhab,
+    remindersEnabled: Boolean(state.preferences.reminders.enabled),
+    reminderSoundMode:
+      state.preferences.reminders.soundMode === 'adhan_real'
+        ? 'adhan_chime'
+        : state.preferences.reminders.soundMode,
+    reminderLeadMinutes: [0, 5, 10, 15].includes(state.preferences.reminders.minutesBefore)
+      ? state.preferences.reminders.minutesBefore
+      : 0,
     qazaFajr: clampInt(state.qazaLedger.fajr, 0, 50000),
     qazaDhuhr: clampInt(state.qazaLedger.dhuhr, 0, 50000),
     qazaAsr: clampInt(state.qazaLedger.asr, 0, 50000),
@@ -390,6 +473,7 @@ export async function pushPreferencesToCloud(
     qazaWitr: clampInt(state.qazaLedger.witr, 0, 50000),
     qazaCompletedTotal: clampInt(state.qazaLedger.completedTotal, 0, 300000),
     qazaBaselineYears: Math.min(100, Math.max(0, Number(state.qazaLedger.baselineYears) || 0)),
+    qazaDailyTarget: clampInt(state.qazaLedger.dailyQazaTarget ?? 5, 1, 50),
     updatedAt: serverTimestamp(),
   };
 

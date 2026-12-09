@@ -26,6 +26,10 @@ import { useApp } from '../../context/AppContext';
 import { useAudioPlayer } from '../../context/AudioPlayerContext';
 import { getReciterById } from '../../shared/audioCatalog';
 import { getJuzTraditionalName } from '../../shared/juzNames';
+import {
+  transliterateArabicToBengali,
+  transliterateArabicToLatin,
+} from '../../shared/arabicTransliteration';
 import type {
   AyahWithSurahMeta,
   JuzDetailResponse,
@@ -168,12 +172,66 @@ export function QuranReaderSurface({
     mushafLayout,
     mushafPaperTone,
     translationEdition,
+    showQuranArabic,
+    showQuranBanglaPronunciation,
+    showQuranLatinTransliteration,
+    showQuranBanglaTranslation,
     showSecondaryEnglish,
     selectedReciterId,
     audioFollowAlongScroll,
     audioRepeatMode,
     audioPlaybackSpeed,
   } = state.preferences;
+
+  const toggleQuranLayer = (
+    field:
+      | 'showQuranArabic'
+      | 'showQuranBanglaPronunciation'
+      | 'showQuranLatinTransliteration'
+      | 'showQuranBanglaTranslation'
+      | 'showSecondaryEnglish',
+    checked: boolean
+  ) => {
+    const next = {
+      showQuranArabic,
+      showQuranBanglaPronunciation,
+      showQuranLatinTransliteration,
+      showQuranBanglaTranslation,
+      showSecondaryEnglish,
+      [field]: checked,
+    };
+    const anyOn =
+      next.showQuranArabic ||
+      next.showQuranBanglaPronunciation ||
+      next.showQuranLatinTransliteration ||
+      next.showQuranBanglaTranslation ||
+      next.showSecondaryEnglish;
+    if (!anyOn) {
+      pushToast(
+        locale === 'bn'
+          ? 'অন্তত একটি পড়ার অপশন চালু রাখুন।'
+          : 'Keep at least one reading layer enabled.',
+        'info'
+      );
+      return;
+    }
+    const nextReadingMode: QuranReadingMode = !next.showQuranArabic
+      ? 'translation_focus'
+      : !next.showQuranBanglaPronunciation &&
+        !next.showQuranLatinTransliteration &&
+        !next.showQuranBanglaTranslation &&
+        !next.showSecondaryEnglish
+      ? 'arabic_only'
+      : 'arabic_translation';
+
+    updatePreferences({
+      [field]: checked,
+      readingMode: nextReadingMode,
+      ...(checked && field !== 'showQuranArabic' && mushafLayout !== 'cards'
+        ? { mushafLayout: 'cards' }
+        : {}),
+    });
+  };
   const activeReciter = getReciterById(selectedReciterId);
   const arabicFontClass =
     quranScriptStyle === 'noorani_hafezi'
@@ -630,6 +688,63 @@ export function QuranReaderSurface({
               </button>
             </div>
           )}
+        {/* Always-Visible Checkbox Layer Bar (Arabic / Bangla Pronunciation / Latin / Bangla / English) */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-xs">
+          <span className="font-semibold text-[var(--text-main)]">
+            {locale === 'bn' ? 'পড়ার বক্স (টিক দিন):' : 'Reading Layers:'}
+          </span>
+          {(
+            [
+              {
+                key: 'showQuranArabic' as const,
+                checked: showQuranArabic,
+                bn: 'আরবি',
+                en: 'Arabic',
+              },
+              {
+                key: 'showQuranBanglaPronunciation' as const,
+                checked: showQuranBanglaPronunciation,
+                bn: 'বাংলা উচ্চারণ',
+                en: 'Bangla Pronunciation',
+              },
+              {
+                key: 'showQuranLatinTransliteration' as const,
+                checked: showQuranLatinTransliteration,
+                bn: 'ইংরেজি উচ্চারণ',
+                en: 'Transliteration',
+              },
+              {
+                key: 'showQuranBanglaTranslation' as const,
+                checked: showQuranBanglaTranslation,
+                bn: 'বাংলা অনুবাদ',
+                en: 'Bangla Meaning',
+              },
+              {
+                key: 'showSecondaryEnglish' as const,
+                checked: showSecondaryEnglish,
+                bn: 'ইংরেজি অনুবাদ',
+                en: 'English Meaning',
+              },
+            ] as const
+          ).map((layer) => (
+            <label
+              key={layer.key}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 font-medium transition-colors cursor-pointer select-none ${
+                layer.checked
+                  ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)] text-[var(--brand-primary)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={layer.checked}
+                onChange={(e) => toggleQuranLayer(layer.key, e.target.checked)}
+                className="h-3.5 w-3.5 accent-[var(--brand-primary)] cursor-pointer"
+              />
+              <span>{locale === 'bn' ? layer.bn : layer.en}</span>
+            </label>
+          ))}
+        </div>
       </div>
     );
   };
@@ -857,7 +972,7 @@ export function QuranReaderSurface({
         </div>
 
         {/* Canonical Uthmani / Indo-Pak / Noorani Hafezi / Amiri / Noto Naskh Arabic Scripture */}
-        {readingMode !== 'translation_focus' && (
+        {showQuranArabic && (
           <p
             dir="rtl"
             lang="ar"
@@ -871,22 +986,62 @@ export function QuranReaderSurface({
           </p>
         )}
 
-        {/* Visually Separated Translation Layer */}
-        {readingMode !== 'arabic_only' && (
+        {/* Offline Phonetic Pronunciation Layers (Bengali & Latin) for Non-Arabic Readers */}
+        {(showQuranBanglaPronunciation || showQuranLatinTransliteration) && (
+          <div
+            className={`${
+              showQuranArabic ? 'mt-3.5 border-t border-[var(--border-subtle)] pt-3.5' : ''
+            } space-y-2`}
+          >
+            {showQuranBanglaPronunciation && (
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5">
+                <span className="mb-1 block text-[11px] font-semibold text-[var(--brand-primary)]">
+                  {locale === 'bn' ? 'বাংলা উচ্চারণ' : 'Bengali Pronunciation'}
+                </span>
+                <p
+                  className="leading-relaxed font-medium text-[var(--text-main)]"
+                  style={{ fontSize: `${translationFontSize}px` }}
+                >
+                  {transliterateArabicToBengali(ayah.arabicUthmani)}
+                </p>
+              </div>
+            )}
+            {showQuranLatinTransliteration && (
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5">
+                <span className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                  {locale === 'bn' ? 'ইংরেজি উচ্চারণ (Transliteration)' : 'Latin Transliteration'}
+                </span>
+                <p
+                  className="leading-relaxed italic text-[var(--text-secondary)]"
+                  style={{ fontSize: `${Math.max(13, translationFontSize - 1)}px` }}
+                >
+                  {transliterateArabicToLatin(ayah.arabicUthmani)}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Visually Separated Translation Layers (Bangla & English) */}
+        {(showQuranBanglaTranslation || showSecondaryEnglish) && (
           <div
             className={
-              readingMode !== 'translation_focus'
+              showQuranArabic || showQuranBanglaPronunciation || showQuranLatinTransliteration
                 ? 'mt-4 space-y-2.5 border-t border-[var(--border-subtle)] pt-4'
                 : 'space-y-2.5'
             }
           >
-            <p
-              className="leading-relaxed text-[var(--text-secondary)]"
-              style={{ fontSize: `${translationFontSize}px` }}
-            >
-              {ayah.translations[translationEdition]}
-            </p>
-            {showSecondaryEnglish && translationEdition !== 'en.sahih' && (
+            {showQuranBanglaTranslation && (
+              <p
+                className="leading-relaxed text-[var(--text-secondary)]"
+                style={{ fontSize: `${translationFontSize}px` }}
+              >
+                {translationEdition === 'en.sahih'
+                  ? ayah.translations['bn.bengali']
+                  : ayah.translations[translationEdition]}
+              </p>
+            )}
+            {showSecondaryEnglish && (
               <p
                 className="leading-relaxed text-[var(--text-muted)]"
                 style={{ fontSize: `${Math.max(13, translationFontSize - 1)}px` }}
@@ -1801,25 +1956,33 @@ export function QuranReaderSurface({
                 </div>
               </div>
 
-              {/* Reading Mode */}
+              {/* Quick Preset Reading Mode + Checkboxes */}
               <div>
                 <span className="mb-2 block text-xs font-medium text-[var(--text-main)]">
-                  {locale === 'bn' ? 'কার্ড পড়ার ধরন' : 'Card Display Mode'}
+                  {locale === 'bn' ? 'পড়ার স্তর (চেকবক্স)' : 'Visible Reading Layers'}
                 </span>
-                <div className="flex flex-col gap-1.5">
-                  {readingModes.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => updatePreferences({ readingMode: m.id })}
-                      className={`min-h-[36px] rounded-lg border px-3 text-left text-xs font-medium transition-colors cursor-pointer ${
-                        readingMode === m.id
-                          ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)] text-[var(--brand-primary)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
-                      }`}
+                <div className="space-y-1.5">
+                  {(
+                    [
+                      { key: 'showQuranArabic' as const, checked: showQuranArabic, bn: 'আরবি কুরআন', en: 'Arabic Quran' },
+                      { key: 'showQuranBanglaPronunciation' as const, checked: showQuranBanglaPronunciation, bn: 'বাংলা উচ্চারণ', en: 'Bangla Pronunciation' },
+                      { key: 'showQuranLatinTransliteration' as const, checked: showQuranLatinTransliteration, bn: 'ইংরেজি উচ্চারণ', en: 'Latin Transliteration' },
+                      { key: 'showQuranBanglaTranslation' as const, checked: showQuranBanglaTranslation, bn: 'বাংলা অনুবাদ', en: 'Bangla Translation' },
+                      { key: 'showSecondaryEnglish' as const, checked: showSecondaryEnglish, bn: 'ইংরেজি অনুবাদ', en: 'English Translation' },
+                    ] as const
+                  ).map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex min-h-[32px] items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--text-main)] cursor-pointer"
                     >
-                      {locale === 'bn' ? m.bn : m.en}
-                    </button>
+                      <input
+                        type="checkbox"
+                        checked={item.checked}
+                        onChange={(e) => toggleQuranLayer(item.key, e.target.checked)}
+                        className="h-4 w-4 accent-[var(--brand-primary)]"
+                      />
+                      <span>{locale === 'bn' ? item.bn : item.en}</span>
+                    </label>
                   ))}
                 </div>
               </div>
@@ -1831,7 +1994,7 @@ export function QuranReaderSurface({
                     htmlFor="reader-edition-select"
                     className="mb-1.5 block text-xs font-medium text-[var(--text-main)]"
                   >
-                    {locale === 'bn' ? 'অনুবাদ সংস্করণ' : 'Translation Edition'}
+                    {locale === 'bn' ? 'বাংলা অনুবাদ সংস্করণ' : 'Translation Edition'}
                   </label>
                   <select
                     id="reader-edition-select"
@@ -1851,23 +2014,45 @@ export function QuranReaderSurface({
                   </select>
                 </div>
 
-                {translationEdition !== 'en.sahih' && (
-                  <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={showSecondaryEnglish}
-                      onChange={(e) =>
-                        updatePreferences({ showSecondaryEnglish: e.target.checked })
-                      }
-                      className="h-4 w-4 accent-[var(--brand-primary)]"
-                    />
-                    <span>
-                      {locale === 'bn'
-                        ? 'পাশাপাশি ইংরেজি অনুবাদ দেখান'
-                        : 'Show secondary English'}
-                    </span>
-                  </label>
-                )}
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {readingModes.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        if (m.id === 'arabic_only') {
+                          updatePreferences({
+                            readingMode: m.id,
+                            showQuranArabic: true,
+                            showQuranBanglaPronunciation: false,
+                            showQuranLatinTransliteration: false,
+                            showQuranBanglaTranslation: false,
+                            showSecondaryEnglish: false,
+                          });
+                        } else if (m.id === 'translation_focus') {
+                          updatePreferences({
+                            readingMode: m.id,
+                            showQuranArabic: false,
+                            showQuranBanglaTranslation: true,
+                          });
+                        } else {
+                          updatePreferences({
+                            readingMode: m.id,
+                            showQuranArabic: true,
+                            showQuranBanglaTranslation: true,
+                          });
+                        }
+                      }}
+                      className={`min-h-[32px] rounded-lg border px-2.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                        readingMode === m.id
+                          ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)] text-[var(--brand-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {locale === 'bn' ? m.bn : m.en}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -1904,7 +2089,13 @@ export function QuranReaderSurface({
       {!loading && mode === 'surah' && surahData && (
         <>
           {mushafLayout === 'cards' && (
-            <SurfaceCard className="bg-[#0B3D32] border-[#0B3D32] text-center text-[#FAF8F2]">
+            <div
+              className="rounded-2xl border border-transparent p-6 text-center text-[#FAF8F2]"
+              style={{
+                background:
+                  'linear-gradient(135deg, var(--hero-from) 0%, var(--hero-via) 55%, var(--hero-to) 100%)',
+              }}
+            >
               <p dir="rtl" lang="ar" className={`${arabicFontClass} text-3xl text-white sm:text-4xl`}>
                 {surahData.surah.nameArabic}
               </p>
@@ -1941,7 +2132,7 @@ export function QuranReaderSurface({
                   {surahData.bismillahUthmani}
                 </p>
               )}
-            </SurfaceCard>
+            </div>
           )}
 
           {mushafLayout !== 'cards' ? (

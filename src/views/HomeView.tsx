@@ -431,6 +431,16 @@ export function HomeView() {
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
           {[
             {
+              label: locale === 'bn' ? 'হজ ও ওমরাহ গাইড' : 'Hajj & Umrah Guide',
+              icon: MapPin,
+              onClick: () => navigate({ tab: 'more', sub: 'hajj' }),
+            },
+            {
+              label: locale === 'bn' ? 'রমজান ৩০ দিন' : '30-Day Ramadan',
+              icon: MoonStar,
+              onClick: () => navigate({ tab: 'more', sub: 'ramadan' }),
+            },
+            {
               label: locale === 'bn' ? 'নামাজ ও সাহু সিজদা' : 'Salah & Sahu Guide',
               icon: ListChecks,
               onClick: () => navigate({ tab: 'more', sub: 'namaz-guide' }),
@@ -444,16 +454,6 @@ export function HomeView() {
               label: locale === 'bn' ? 'আল্লাহর ৯৯ নাম' : '99 Names',
               icon: Sparkles,
               onClick: () => navigate({ tab: 'more', sub: 'asma' }),
-            },
-            {
-              label: locale === 'bn' ? 'তাফসির ও ব্যাখ্যা' : 'Tafsir Study',
-              icon: BookOpen,
-              onClick: () => navigate({ tab: 'more', sub: 'tafsir' }),
-            },
-            {
-              label: locale === 'bn' ? 'রমজান ও রোজা' : 'Ramadan & Fasting',
-              icon: MoonStar,
-              onClick: () => navigate({ tab: 'more', sub: 'ramadan' }),
             },
             {
               label: locale === 'bn' ? 'কাছাকাছি মসজিদ' : 'Nearby Mosques',

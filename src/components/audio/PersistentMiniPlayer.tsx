@@ -86,10 +86,10 @@ export function PersistentMiniPlayer() {
   return (
     <aside
       aria-label={locale === 'bn' ? 'তিলাওয়াত প্লেয়ার' : 'Recitation player'}
-      className="fixed bottom-[58px] left-0 right-0 z-30 border-t border-[var(--border-strong)] bg-[var(--bg-surface)]/98 shadow-lg backdrop-blur-md md:bottom-5 md:left-auto md:right-6 md:w-[430px] md:rounded-2xl md:border"
+      className="fixed bottom-[64px] left-0 right-0 z-30 border-t border-[var(--border-strong)] bg-[var(--bg-surface)]/98 shadow-lg backdrop-blur-md lg:bottom-5 lg:left-auto lg:right-6 lg:w-[430px] lg:rounded-2xl lg:border"
     >
       {/* Thin Surah Ayah Progress Strip */}
-      <div className="h-0.5 w-full bg-[var(--border-subtle)] md:rounded-t-2xl overflow-hidden">
+      <div className="h-0.5 w-full bg-[var(--border-subtle)] lg:rounded-t-2xl overflow-hidden">
         <div
           className="h-full bg-[var(--brand-primary)] transition-[width] duration-200"
           style={{ width: `${ayahPercent}%` }}

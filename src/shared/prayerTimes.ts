@@ -5,12 +5,17 @@
  */
 
 import type { Locale } from './validation';
+import {
+  BANGLADESH_64_DISTRICTS,
+  type BangladeshDivisionId,
+} from './bangladeshDistricts';
 
 export type CalculationMethodId = 'karachi' | 'mwl' | 'isna' | 'makkah' | 'egypt';
 export type AsrMadhhab = 'hanafi' | 'standard';
 
 export interface CityPreset {
   id: string;
+  division?: BangladeshDivisionId;
   nameBn: string;
   nameEn: string;
   countryBn: string;
@@ -67,23 +72,24 @@ export const CALCULATION_METHODS: Record<CalculationMethodId, CalculationMethodC
   },
 };
 
-export const PRESET_CITIES: readonly CityPreset[] = [
-  { id: 'dhaka', nameBn: 'ঢাকা', nameEn: 'Dhaka', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 23.8103, lng: 90.4125, utcOffsetHours: 6 },
-  { id: 'chattogram', nameBn: 'চট্টগ্রাম', nameEn: 'Chattogram', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 22.3569, lng: 91.7832, utcOffsetHours: 6 },
-  { id: 'sylhet', nameBn: 'সিলেট', nameEn: 'Sylhet', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 24.8949, lng: 91.8687, utcOffsetHours: 6 },
-  { id: 'rajshahi', nameBn: 'রাজশাহী', nameEn: 'Rajshahi', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 24.3745, lng: 88.6042, utcOffsetHours: 6 },
-  { id: 'khulna', nameBn: 'খুলনা', nameEn: 'Khulna', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 22.8456, lng: 89.5403, utcOffsetHours: 6 },
-  { id: 'barishal', nameBn: 'বরিশাল', nameEn: 'Barishal', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 22.701, lng: 90.3535, utcOffsetHours: 6 },
-  { id: 'rangpur', nameBn: 'রংপুর', nameEn: 'Rangpur', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 25.7439, lng: 89.2752, utcOffsetHours: 6 },
-  { id: 'mymensingh', nameBn: 'ময়মনসিংহ', nameEn: 'Mymensingh', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 24.7471, lng: 90.4203, utcOffsetHours: 6 },
-  { id: 'cumilla', nameBn: 'কুমিল্লা', nameEn: 'Cumilla', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 23.4607, lng: 91.1809, utcOffsetHours: 6 },
-  { id: 'kolkata', nameBn: 'কলকাতা', nameEn: 'Kolkata', countryBn: 'ভারত', countryEn: 'India', lat: 22.5726, lng: 88.3639, utcOffsetHours: 5.5 },
+export const GLOBAL_PRESET_CITIES: readonly CityPreset[] = [
   { id: 'makkah', nameBn: 'মক্কা আল-মুকাররামাহ', nameEn: 'Makkah', countryBn: 'সৌদি আরব', countryEn: 'Saudi Arabia', lat: 21.4225, lng: 39.8262, utcOffsetHours: 3 },
   { id: 'madinah', nameBn: 'মদিনা আল-মুনাওয়ারাহ', nameEn: 'Madinah', countryBn: 'সৌদি আরব', countryEn: 'Saudi Arabia', lat: 24.4672, lng: 39.6112, utcOffsetHours: 3 },
   { id: 'riyadh', nameBn: 'রিয়াদ', nameEn: 'Riyadh', countryBn: 'সৌদি আরব', countryEn: 'Saudi Arabia', lat: 24.7136, lng: 46.6753, utcOffsetHours: 3 },
+  { id: 'jeddah', nameBn: 'জেদ্দা', nameEn: 'Jeddah', countryBn: 'সৌদি আরব', countryEn: 'Saudi Arabia', lat: 21.4858, lng: 39.1925, utcOffsetHours: 3 },
+  { id: 'kolkata', nameBn: 'কলকাতা', nameEn: 'Kolkata', countryBn: 'ভারত', countryEn: 'India', lat: 22.5726, lng: 88.3639, utcOffsetHours: 5.5 },
+  { id: 'dubai', nameBn: 'দুবাই', nameEn: 'Dubai', countryBn: 'সংযুক্ত আরব আমিরাত', countryEn: 'UAE', lat: 25.2048, lng: 55.2708, utcOffsetHours: 4 },
+  { id: 'doha', nameBn: 'দোহা', nameEn: 'Doha', countryBn: 'কাতার', countryEn: 'Qatar', lat: 25.2854, lng: 51.531, utcOffsetHours: 3 },
   { id: 'london', nameBn: 'লন্ডন', nameEn: 'London', countryBn: 'যুক্তরাজ্য', countryEn: 'United Kingdom', lat: 51.5072, lng: -0.1276, utcOffsetHours: 0 },
   { id: 'newyork', nameBn: 'নিউ ইয়র্ক', nameEn: 'New York', countryBn: 'যুক্তরাষ্ট্র', countryEn: 'USA', lat: 40.7128, lng: -74.006, utcOffsetHours: -5 },
   { id: 'kualalumpur', nameBn: 'কুয়ালালামপুর', nameEn: 'Kuala Lumpur', countryBn: 'মালয়েশিয়া', countryEn: 'Malaysia', lat: 3.139, lng: 101.6869, utcOffsetHours: 8 },
+  { id: 'istanbul', nameBn: 'ইস্তাম্বুল', nameEn: 'Istanbul', countryBn: 'তুরস্ক', countryEn: 'Turkey', lat: 41.0082, lng: 28.9784, utcOffsetHours: 3 },
+  { id: 'jakarta', nameBn: 'জাকার্তা', nameEn: 'Jakarta', countryBn: 'ইন্দোনেশিয়া', countryEn: 'Indonesia', lat: -6.2088, lng: 106.8456, utcOffsetHours: 7 },
+];
+
+export const PRESET_CITIES: readonly CityPreset[] = [
+  ...BANGLADESH_64_DISTRICTS,
+  ...GLOBAL_PRESET_CITIES,
 ];
 
 export function matchCityPreset(savedCity: string): CityPreset {
@@ -185,10 +191,17 @@ export interface DailyPrayerTimes {
   sehriEnd: number;
   sunrise: number;
   ishraq: number;
+  chashtStart: number;
+  chashtEnd: number;
+  zawalStart: number;
+  zawalEnd: number;
   dhuhr: number;
   asr: number;
+  sunsetMakruhStart: number;
   maghrib: number;
   iftar: number;
+  awwabinStart: number;
+  awwabinEnd: number;
   isha: number;
   tahajjud: number;
 }
@@ -240,7 +253,16 @@ export function computeDailyPrayerTimes(params: {
 
   const sehriEnd = fixHour(fajr - 3 / 60); // 3-min precaution before Fajr
   const ishraq = fixHour(sunrise + 15 / 60);
+  // Chasht / Duha: starts ~15–20 mins after Ishraq (or quarter of daylight), ends before Zawal
+  const daylightHours = Math.max(8, fixHour(maghrib - sunrise));
+  const chashtStart = fixHour(Math.max(ishraq + 15 / 60, sunrise + daylightHours * 0.2));
+  const zawalStart = fixHour(dhuhr - 10 / 60);
+  const zawalEnd = dhuhr;
+  const chashtEnd = zawalStart;
+  const sunsetMakruhStart = fixHour(maghrib - 15 / 60);
   const iftar = maghrib;
+  const awwabinStart = fixHour(maghrib + 12 / 60);
+  const awwabinEnd = isha;
 
   // Last third of the night (between Maghrib and next Fajr)
   const nightDuration = fixHour(fajr + 24 - maghrib);
@@ -252,13 +274,74 @@ export function computeDailyPrayerTimes(params: {
     sehriEnd,
     sunrise,
     ishraq,
+    chashtStart,
+    chashtEnd,
+    zawalStart,
+    zawalEnd,
     dhuhr,
     asr,
+    sunsetMakruhStart,
     maghrib,
     iftar,
+    awwabinStart,
+    awwabinEnd,
     isha,
     tahajjud,
   };
+}
+
+export type RamadanAshra = 'rahmat' | 'maghfirah' | 'najat';
+
+export interface RamadanCalendarDay {
+  ramadanDay: number; // 1..30
+  ashra: RamadanAshra;
+  dateKey: string;
+  dateObj: Date;
+  times: DailyPrayerTimes;
+}
+
+/**
+ * Generates a full 30-day district-accurate Ramadan Sehri, Fajr, and Iftar calendar
+ * grouped into Rahmat (1-10), Maghfirah (11-20), and Najat (21-30).
+ */
+export function compute30DayRamadanCalendar(params: {
+  startDateIso: string; // YYYY-MM-DD of 1st Ramadan
+  lat: number;
+  lng: number;
+  utcOffsetHours: number;
+  method?: CalculationMethodId;
+  madhhab?: AsrMadhhab;
+}): RamadanCalendarDay[] {
+  const parts = params.startDateIso.split('-').map(Number);
+  const baseDate =
+    parts.length === 3 && parts.every(Number.isFinite)
+      ? new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0)
+      : new Date(2027, 1, 8, 12, 0, 0);
+
+  const days: RamadanCalendarDay[] = [];
+  for (let i = 0; i < 30; i += 1) {
+    const d = new Date(baseDate.getTime());
+    d.setDate(baseDate.getDate() + i);
+    const ramadanDay = i + 1;
+    const ashra: RamadanAshra =
+      ramadanDay <= 10 ? 'rahmat' : ramadanDay <= 20 ? 'maghfirah' : 'najat';
+    const times = computeDailyPrayerTimes({
+      date: d,
+      lat: params.lat,
+      lng: params.lng,
+      utcOffsetHours: params.utcOffsetHours,
+      method: params.method,
+      madhhab: params.madhhab,
+    });
+    days.push({
+      ramadanDay,
+      ashra,
+      dateKey: times.dateKey,
+      dateObj: d,
+      times,
+    });
+  }
+  return days;
 }
 
 export function toBengaliDigits(input: string | number): string {

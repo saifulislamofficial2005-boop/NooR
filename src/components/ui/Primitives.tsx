@@ -11,15 +11,73 @@ import {
 } from 'lucide-react';
 
 export function NoorLogo({ size = 28 }: { size?: number }) {
+  const uid = React.useId().replace(/:/g, '');
   return (
-    <img
-      src="/noor-logo.png"
-      alt="NOOR"
+    <svg
       width={size}
       height={size}
-      style={{ width: size, height: size }}
-      className="shrink-0 rounded-[22%] object-cover shadow-xs ring-1 ring-black/10 dark:ring-white/15"
-    />
+      viewBox="0 0 64 64"
+      fill="none"
+      role="img"
+      aria-label="NOOR"
+      className="shrink-0 rounded-[24%] shadow-sm ring-1 ring-black/10 dark:ring-white/15"
+    >
+      <defs>
+        <radialGradient id={`noor-bg-${uid}`} cx="38%" cy="30%" r="78%">
+          <stop offset="0%" stopColor="#1B7A5E" />
+          <stop offset="58%" stopColor="#0E4B3B" />
+          <stop offset="100%" stopColor="#06281F" />
+        </radialGradient>
+        <linearGradient id={`noor-gold-${uid}`} x1="12" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFF0B8" />
+          <stop offset="48%" stopColor="#E6BE68" />
+          <stop offset="100%" stopColor="#B8862D" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="15" fill={`url(#noor-bg-${uid})`} />
+      <rect
+        x="2.5"
+        y="2.5"
+        width="59"
+        height="59"
+        rx="12.5"
+        stroke={`url(#noor-gold-${uid})`}
+        strokeOpacity="0.4"
+        strokeWidth="1.4"
+      />
+      {/* Luminous Crescent */}
+      <path
+        d="M36.8 13.4C26.7 12.2 17.5 19.3 16.2 29.4C14.9 39.5 22 48.7 32.1 50C40 51 47.4 46.8 50.4 39.8C46.3 43.3 40.8 44.9 35.2 44.1C27.2 42.9 21.7 35.4 22.9 27.4C24 20 30 14.3 36.8 13.4Z"
+        fill={`url(#noor-gold-${uid})`}
+      />
+      {/* Crisp 8-Pointed Rub el Hizb Star */}
+      <g transform="translate(40 28)">
+        <rect
+          x="-6.2"
+          y="-6.2"
+          width="12.4"
+          height="12.4"
+          rx="1.2"
+          fill={`url(#noor-gold-${uid})`}
+          fillOpacity="0.24"
+          stroke={`url(#noor-gold-${uid})`}
+          strokeWidth="1.9"
+        />
+        <rect
+          x="-6.2"
+          y="-6.2"
+          width="12.4"
+          height="12.4"
+          rx="1.2"
+          transform="rotate(45)"
+          fill={`url(#noor-gold-${uid})`}
+          fillOpacity="0.24"
+          stroke={`url(#noor-gold-${uid})`}
+          strokeWidth="1.9"
+        />
+        <circle cx="0" cy="0" r="2.1" fill="#FFF3C7" />
+      </g>
+    </svg>
   );
 }
 

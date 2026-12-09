@@ -58,11 +58,12 @@ import {
 import { resolveThemeTokens } from '../shared/themeBuilder';
 import type { QazaCalculationResult } from '../shared/qazaCalculator';
 import {
+  createTestReminder,
   evaluateDueReminders,
-  playReminderSound,
-  showBrowserReminderNotification,
-  speakReminderAnnouncement,
+  playReminderAlert,
+  stopAllReminderAudio,
   type ReminderSettings,
+  type TestReminderPreset,
   type TriggeredReminder,
 } from '../shared/reminderEngine';
 
@@ -94,6 +95,7 @@ export type AppRoute =
         | 'mosques'
         | 'prayer'
         | 'namaz-guide'
+        | 'hajj'
         | 'qibla'
         | 'learn'
         | 'hadith'
@@ -116,7 +118,9 @@ export interface ToastItem {
 
 export type DailyBooleanField =
   | 'tahajjud'
+  | 'ishraq'
   | 'duha'
+  | 'awwabin'
   | 'quranRead'
   | 'hadithRead'
   | 'zikrDone'
@@ -158,7 +162,7 @@ interface AppContextValue {
   detectCurrentLocation: () => Promise<boolean>;
   activeReminder: TriggeredReminder | null;
   dismissActiveReminder: () => void;
-  triggerTestReminder: () => void;
+  triggerTestReminder: (preset?: TestReminderPreset) => void;
   setLastRead: (pos: Omit<LastReadPosition, 'updatedAt'>) => void;
   upsertBookmark: (bm: {
     surahNumber: number;
@@ -170,9 +174,10 @@ interface AppContextValue {
   }) => void;
   removeBookmark: (surahNumber: number, ayahNumber: number) => void;
   toggleRegularSurahToday: (featuredId: string) => void;
-  // Daily Salat, Qaza & Ibadah Ledger
+  // Daily Salat, Qaza & Ibadah Diary Ledger
   setSalatStatus: (dateKey: string, waqt: SalatWaqt, status: SalatStatus) => void;
   toggleDailyIbadahFlag: (dateKey: string, field: DailyBooleanField) => void;
+  setDailyDiaryNote: (dateKey: string, note: string) => void;
   incrementTasbih: (dateKey: string, delta?: number) => void;
   resetTasbih: (dateKey: string) => void;
   updateQazaLedger: (patch: Partial<QazaLedger>) => void;
@@ -186,14 +191,16 @@ interface AppContextValue {
     result: QazaCalculationResult,
     meta: {
       birthYear?: number;
+      birthDate?: string;
       balighAge?: number;
       exemptDaysPerMonth?: number;
       dailyQazaTarget?: number;
     }
   ) => void;
   repayQazaPrayer: (waqt: SalatWaqt, count?: number) => void;
-  // Custom Amal Habits
+  // Custom Amal Habits (date-aware)
   toggleHabitToday: (habitId: string) => void;
+  toggleHabitForDate: (dateKey: string, habitId: string) => void;
   addCustomHabit: (label: string) => void;
   removeHabit: (habitId: string) => void;
   resetTodayHabits: () => void;
@@ -274,6 +281,7 @@ function parseHashToRoute(hash: string): AppRoute {
       'mosques',
       'prayer',
       'namaz-guide',
+      'hajj',
       'qibla',
       'learn',
       'hadith',
@@ -456,7 +464,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     state.preferences.uiCornerStyle,
   ]);
 
-  // Background Prayer, Adhan, Quran & Dua Reminder Monitor (checks every 15s)
+  // Background Prayer, Real Adhan, Nafl, Sehri & Iftar Alarm Monitor (checks every 5s)
   useEffect(() => {
     if (!state.preferences.reminders.enabled) return;
 
@@ -482,17 +490,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const nextAlert = due[0];
       firedRemindersRef.current.add(nextAlert.key);
       setActiveReminder(nextAlert);
-      playReminderSound(prefs.reminders.soundMode);
-      if (prefs.reminders.voiceAnnouncement) {
-        speakReminderAnnouncement(nextAlert, prefs.locale);
-      }
-      if (prefs.reminders.browserNotifications) {
-        showBrowserReminderNotification(nextAlert, prefs.locale);
-      }
+      void playReminderAlert(nextAlert, prefs.reminders, prefs.locale);
     };
 
     checkNow();
-    const id = window.setInterval(checkNow, 15000);
+    const id = window.setInterval(checkNow, 5000);
     return () => window.clearInterval(id);
   }, [
     state.preferences.reminders.enabled,
@@ -740,6 +742,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             prayers: patch.prayers
               ? { ...prev.preferences.reminders.prayers, ...patch.prayers }
               : prev.preferences.reminders.prayers,
+            prayerAdhan: patch.prayerAdhan
+              ? { ...prev.preferences.reminders.prayerAdhan, ...patch.prayerAdhan }
+              : prev.preferences.reminders.prayerAdhan,
+            naflReminders: patch.naflReminders
+              ? { ...prev.preferences.reminders.naflReminders, ...patch.naflReminders }
+              : prev.preferences.reminders.naflReminders,
           },
         },
       }));
@@ -796,38 +804,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const dismissActiveReminder = useCallback(() => {
     setActiveReminder(null);
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
+    stopAllReminderAudio();
   }, []);
 
-  const triggerTestReminder = useCallback(() => {
+  const triggerTestReminder = useCallback((preset: TestReminderPreset = 'fard_adhan') => {
     const prefs = stateRef.current.preferences;
-    const sample: TriggeredReminder = {
-      key: `test-${Date.now()}`,
-      kind: 'prayer',
-      waqt: 'dhuhr',
-      titleBn: 'আযান ও নামাজের রিমাইন্ডার টেস্ট — যোহরের সময় হয়েছে',
-      titleEn: 'Adhan & Prayer Reminder Test — Time for Dhuhr',
-      bodyBn: 'আল্লাহু আকবার — আপনার লোকাল সময় অনুযায়ী রিমাইন্ডার সঠিকভাবে কাজ করছে।',
-      bodyEn: 'Allahu Akbar — Your local prayer & Adhan reminder is working smoothly.',
-      voiceTextBn: 'আল্লাহু আকবার। যোহরের নামাজের সময় হয়েছে।',
-      voiceTextEn: 'Allahu Akbar. It is time for Dhuhr prayer.',
-      voiceTextAr: 'الله أكبر، حان الآن وقت صلاة الظهر',
-      actionRoute: 'prayer',
-    };
+    const sample = createTestReminder(preset, prefs.reminders);
     setActiveReminder(sample);
-    playReminderSound(prefs.reminders.soundMode === 'silent' ? 'adhan_chime' : prefs.reminders.soundMode);
-    if (prefs.reminders.voiceAnnouncement) {
-      speakReminderAnnouncement(sample, prefs.locale);
-    }
-    if (prefs.reminders.browserNotifications) {
-      showBrowserReminderNotification(sample, prefs.locale);
-    }
+    const effectiveSettings: ReminderSettings = {
+      ...prefs.reminders,
+      soundMode: prefs.reminders.soundMode === 'silent' ? 'adhan_real' : prefs.reminders.soundMode,
+    };
+    void playReminderAlert(sample, effectiveSettings, prefs.locale);
   }, []);
 
   const setLocale = useCallback(
@@ -1003,24 +991,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           [waqt]: status,
         };
 
-        // Automatic Qaza adjustment when toggling to/from 'missed'
+        // Exact bidirectional Qaza Ledger sync across all status transitions
         const nextQaza = { ...prev.qazaLedger };
         if (prevStatus !== 'missed' && status === 'missed') {
           nextQaza[waqt] = Math.min(50000, nextQaza[waqt] + 1);
+          if (prevStatus === 'qaza_done') {
+            nextQaza.completedTotal = Math.max(0, nextQaza.completedTotal - 1);
+          }
         } else if (prevStatus === 'missed' && status !== 'missed') {
           nextQaza[waqt] = Math.max(0, nextQaza[waqt] - 1);
           if (status === 'qaza_done') {
             nextQaza.completedTotal = Math.min(300000, nextQaza.completedTotal + 1);
           }
+        } else if (prevStatus !== 'qaza_done' && status === 'qaza_done') {
+          if (nextQaza[waqt] > 0) {
+            nextQaza[waqt] = Math.max(0, nextQaza[waqt] - 1);
+          }
+          nextQaza.completedTotal = Math.min(300000, nextQaza.completedTotal + 1);
+        } else if (prevStatus === 'qaza_done' && status !== 'qaza_done') {
+          nextQaza.completedTotal = Math.max(0, nextQaza.completedTotal - 1);
         }
 
-        // Auto-sync the 5-daily-prayers habit when all 5 fard prayers are prayed
+        // Auto-sync the 5-daily-prayers habit when all 5 fard prayers are prayed or qaza_done
+        const isOffered = (s: SalatStatus) => s === 'prayed' || s === 'qaza_done';
         const allFivePrayed =
-          nextDay.fajr === 'prayed' &&
-          nextDay.dhuhr === 'prayed' &&
-          nextDay.asr === 'prayed' &&
-          nextDay.maghrib === 'prayed' &&
-          nextDay.isha === 'prayed';
+          isOffered(nextDay.fajr) &&
+          isOffered(nextDay.dhuhr) &&
+          isOffered(nextDay.asr) &&
+          isOffered(nextDay.maghrib) &&
+          isOffered(nextDay.isha);
         const currentHabits = prev.amalLogs[dateKey] ?? [];
         const nextHabits = allFivePrayed
           ? Array.from(new Set([...currentHabits, 'salah-five-daily']))
@@ -1042,6 +1041,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       dirtyDatesRef.current.add(dateKey);
       dirtyPrefsRef.current = true;
+      scheduleCloudFlush();
+    },
+    [scheduleCloudFlush]
+  );
+
+  const setDailyDiaryNote = useCallback(
+    (dateKey: string, note: string) => {
+      const safeNote = note.slice(0, 500);
+      setState((prev) => {
+        const existingDay = prev.dailyIbadah[dateKey] ?? createEmptyDailyIbadahEntry(dateKey);
+        return {
+          ...prev,
+          updatedAt: new Date().toISOString(),
+          dailyIbadah: {
+            ...prev.dailyIbadah,
+            [dateKey]: {
+              ...existingDay,
+              diaryNote: safeNote,
+            },
+          },
+        };
+      });
+      dirtyDatesRef.current.add(dateKey);
       scheduleCloudFlush();
     },
     [scheduleCloudFlush]
@@ -1183,6 +1205,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       result: QazaCalculationResult,
       meta: {
         birthYear?: number;
+        birthDate?: string;
         balighAge?: number;
         exemptDaysPerMonth?: number;
         dailyQazaTarget?: number;
@@ -1202,6 +1225,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           baselineYears: result.baselineYears,
           obligationStartDate: result.obligationStartDate,
           ...(meta.birthYear !== undefined ? { birthYear: meta.birthYear } : {}),
+          ...(meta.birthDate !== undefined ? { birthDate: meta.birthDate } : {}),
           ...(meta.balighAge !== undefined ? { balighAge: meta.balighAge } : {}),
           ...(meta.exemptDaysPerMonth !== undefined
             ? { exemptDaysPerMonth: meta.exemptDaysPerMonth }
@@ -1238,11 +1262,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [scheduleCloudFlush]
   );
 
-  const toggleHabitToday = useCallback(
-    (habitId: string) => {
-      const today = getTodayDateKey();
+  const toggleHabitForDate = useCallback(
+    (dateKey: string, habitId: string) => {
       setState((prev) => {
-        const current = prev.amalLogs[today] ?? [];
+        const current = prev.amalLogs[dateKey] ?? [];
         const exists = current.includes(habitId);
         const nextDayLogs = exists
           ? current.filter((id) => id !== habitId)
@@ -1252,14 +1275,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           updatedAt: new Date().toISOString(),
           amalLogs: {
             ...prev.amalLogs,
-            [today]: nextDayLogs,
+            [dateKey]: nextDayLogs,
           },
         };
       });
-      dirtyDatesRef.current.add(today);
+      dirtyDatesRef.current.add(dateKey);
       scheduleCloudFlush();
     },
     [scheduleCloudFlush]
+  );
+
+  const toggleHabitToday = useCallback(
+    (habitId: string) => {
+      toggleHabitForDate(getTodayDateKey(), habitId);
+    },
+    [toggleHabitForDate]
   );
 
   const addCustomHabit = useCallback((rawLabel: string) => {
@@ -1385,6 +1415,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toggleRegularSurahToday,
       setSalatStatus,
       toggleDailyIbadahFlag,
+      setDailyDiaryNote,
       incrementTasbih,
       resetTasbih,
       updateQazaLedger,
@@ -1392,6 +1423,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       applyDetailedQazaCalculation,
       repayQazaPrayer,
       toggleHabitToday,
+      toggleHabitForDate,
       addCustomHabit,
       removeHabit,
       resetTodayHabits,
@@ -1435,6 +1467,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toggleRegularSurahToday,
       setSalatStatus,
       toggleDailyIbadahFlag,
+      setDailyDiaryNote,
       incrementTasbih,
       resetTasbih,
       updateQazaLedger,
@@ -1442,6 +1475,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       applyDetailedQazaCalculation,
       repayQazaPrayer,
       toggleHabitToday,
+      toggleHabitForDate,
       addCustomHabit,
       removeHabit,
       resetTodayHabits,
